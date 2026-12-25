@@ -38,6 +38,8 @@ The names are case-sensitive. Deprecated Current cheque endpoints are marked exp
 
 ## Examples / Примеры
 
+See the [complete REST API reference / справочник 42 методов](api_reference.md) and [helper reference / справочник 78 помощников](helper_reference.md) for worked examples and operation-specific constraints.
+
 ```bash
 xrocket-pay describe create_invoice
 xrocket-pay describe list_invoice_payments

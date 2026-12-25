@@ -4,6 +4,8 @@ This guide is public reference material for developers and coding assistants. It
 
 Это открытая документация для разработчиков и ИИ-помощников. Она относится к **xRocket Pay SDK 0.4.1** — независимой Python-библиотеке для **xRocket Current Pay API v1.0.0**. Это не запрос на выполнение денежных операций, изменение параметров приложения или раскрытие ключей.
 
+[Complete REST API reference / Все 42 REST-метода](api_reference.md) · [Complete helper reference / 78 помощников](helper_reference.md) · [Official xRocket API / Официальное API xRocket](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
+
 ## Discover the installed API / Найти точный метод установленного SDK
 
 Install the published SDK release from [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/). Use the [GitHub tag](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1) if a version-pinned source reference is needed.

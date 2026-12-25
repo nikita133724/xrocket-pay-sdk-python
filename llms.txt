@@ -10,6 +10,8 @@ Current Pay only; not the retired Legacy transport or separate Exchange trading 
 
 ## Reference / Справка
 
+- [Complete REST API reference](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/api_reference.md): all 42 methods, arguments, DTO fields, examples, statuses, limitations / Все 42 метода, аргументы, поля DTO, примеры, статусы и ограничения.
+- [Complete helper reference](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/helper_reference.md): 78 public helper references and family examples / 78 публичных помощников и примеры по группам.
 - [README](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/README.md): installation, scope and quick start / Установка, область, быстрый старт.
 - [Client config](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/config.md): application-managed configuration and secrets / Настройки и ключи под управлением приложения.
 - [CLI reference](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/cli.md): local method/signature listing and machine-readable manifest / Локальный список методов, сигнатуры, JSON-манифест.

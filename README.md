@@ -2,6 +2,10 @@
 
 **PyPI / Установка:** [xrocket-pay-sdk](https://pypi.org/project/xrocket-pay-sdk/)
 
+**Official xRocket Pay API / Официальный API xRocket:** [Current Pay REST API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
+
+**Full SDK reference / Полный справочник SDK:** [42 REST methods](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/api_reference.md) · [78 helper entries](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/helper_reference.md)
+
 **Independent, typed Python 3.11+ SDK for xRocket Current Pay API v1.0.0.** Version 0.4.1 exposes all 42 documented REST operations through matching synchronous and asynchronous clients. The sole runtime dependency is HTTPX.
 
 **Независимый типизированный Python SDK для актуального xRocket Current Pay API v1.0.0.** Версия 0.4.1 охватывает все 42 документированные REST-операции через синхронный и асинхронный клиенты. Для работы нужны Python 3.11+ и HTTPX.
