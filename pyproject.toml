@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xrocket-pay-sdk"
+version = "0.4.0"
+description = "Lightweight, typed Python clients for the current xRocket Pay REST API."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["httpx>=0.28,<1"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Typing :: Typed",
+]
+
+[project.scripts]
+xrocket-pay = "xrocket_pay.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "build>=1", "setuptools>=77", "wheel"]
+testnet = ["tronpy==0.8.0"]
+
+[project.urls]
+Homepage = "https://github.com/nikita133724/xrocket-pay-sdk-python"
+Documentation = "https://github.com/nikita133724/xrocket-pay-sdk-python#readme"
+Repository = "https://github.com/nikita133724/xrocket-pay-sdk-python"
+Issues = "https://github.com/nikita133724/xrocket-pay-sdk-python/issues"
+Changelog = "https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/CHANGELOG.md"
+"xRocket API documentation" = "https://docs.xrocket.exchange/api/pay/reference/pay-rest-api"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+xrocket_pay = ["py.typed", "endpoint_manifest.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"

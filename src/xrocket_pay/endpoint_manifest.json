@@ -1,0 +1,1495 @@
+{
+  "api": "xRocket Pay Current",
+  "version": "1.0.0",
+  "openapi": "3.0.0",
+  "source": "https://pay.api.xrocket.exchange/api/docs-json",
+  "testnet_source": "https://pay.api.testnet.xrocket.exchange/api/docs-json",
+  "method_count": 42,
+  "path_count": 29,
+  "notes": [
+    "Current deprecated cheque endpoints included; Legacy and Exchange excluded.",
+    "Rates unauthenticated verified against testnet; Swagger auth flag inconsistent.",
+    "HTTP success accepts any 2xx; Swagger sometimes shows 200 instead of 201."
+  ],
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "name": "health",
+      "query": [],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "type": "object",
+        "required": [
+          "status",
+          "info",
+          "error",
+          "details"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error",
+              "shutting_down"
+            ],
+            "example": "ok"
+          },
+          "info": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "status"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "example": "component"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "up",
+                    "down"
+                  ],
+                  "example": "up"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "example message"
+                }
+              }
+            }
+          },
+          "error": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "status"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "example": "component"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "up",
+                    "down"
+                  ],
+                  "example": "down"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "example message"
+                }
+              }
+            }
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "status"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "example": "component"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "up",
+                    "down"
+                  ],
+                  "example": "up"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "example message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "response_code": "200",
+      "auth": false,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/app-info",
+      "name": "get_app_info",
+      "query": [],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/AppResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/balances",
+      "name": "get_balances",
+      "query": [],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/AppBalancesResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invoices",
+      "name": "create_invoice",
+      "query": [],
+      "pathParams": [],
+      "body": "InvoiceCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/InvoiceDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/invoices",
+      "name": "list_invoices",
+      "query": [
+        {
+          "wire": "asset",
+          "python": "asset",
+          "schema": {
+            "example": "USDT",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "fiat",
+          "python": "fiat",
+          "schema": {
+            "example": "USD",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "ids",
+          "python": "ids",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "wire": "status",
+          "python": "status",
+          "schema": {
+            "example": "active",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "maximum": 1000,
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/InvoiceListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/invoice",
+      "name": "get_invoice",
+      "query": [
+        {
+          "wire": "invoiceId",
+          "python": "invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientInvoiceId",
+          "python": "client_invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/InvoiceDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/invoice",
+      "name": "delete_invoice",
+      "query": [
+        {
+          "wire": "invoiceId",
+          "python": "invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientInvoiceId",
+          "python": "client_invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": null,
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/invoice/payments",
+      "name": "list_invoice_payments",
+      "query": [
+        {
+          "wire": "invoiceId",
+          "python": "invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientInvoiceId",
+          "python": "client_invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "maximum": 1000,
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/InvoicePaymentListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/cheques",
+      "name": "create_cheque",
+      "query": [],
+      "pathParams": [],
+      "body": "ChequeCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/ChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/cheques",
+      "name": "list_cheques",
+      "query": [
+        {
+          "wire": "fromDate",
+          "python": "from_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "toDate",
+          "python": "to_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "targetType",
+          "python": "target_type",
+          "schema": {
+            "example": "telegram_user_id",
+            "type": "string",
+            "enum": [
+              "user_id",
+              "telegram_user_id",
+              "telegram_username"
+            ]
+          },
+          "required": false
+        },
+        {
+          "wire": "target",
+          "python": "target",
+          "schema": {
+            "maxLength": 100,
+            "example": "123",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "state",
+          "python": "state",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              "draft",
+              "error"
+            ]
+          },
+          "required": false
+        },
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/ChequeListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": true
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/cheques",
+      "name": "update_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": "ChequeUpdateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/ChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/cheques",
+      "name": "delete_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": null,
+      "response_code": "200",
+      "auth": true,
+      "deprecated": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/cheque",
+      "name": "get_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/ChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/personal-cheques",
+      "name": "create_personal_cheque",
+      "query": [],
+      "pathParams": [],
+      "body": "PersonalChequeCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/PersonalChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/personal-cheques",
+      "name": "list_personal_cheques",
+      "query": [
+        {
+          "wire": "fromDate",
+          "python": "from_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "toDate",
+          "python": "to_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "targetType",
+          "python": "target_type",
+          "schema": {
+            "example": "telegram_user_id",
+            "type": "string",
+            "enum": [
+              "telegram_user_id"
+            ]
+          },
+          "required": false
+        },
+        {
+          "wire": "target",
+          "python": "target",
+          "schema": {
+            "maxLength": 100,
+            "example": "123",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "state",
+          "python": "state",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed"
+            ]
+          },
+          "required": false
+        },
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/PersonalChequeListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/personal-cheques",
+      "name": "update_personal_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": "ChequeUpdateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/PersonalChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/personal-cheques",
+      "name": "delete_personal_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": null,
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/personal-cheque",
+      "name": "get_personal_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/PersonalChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/multi-cheques",
+      "name": "create_multi_cheque",
+      "query": [],
+      "pathParams": [],
+      "body": "MultiChequeCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/MultiChequeResponseDto"
+      },
+      "response_code": "201",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/multi-cheques",
+      "name": "list_multi_cheques",
+      "query": [
+        {
+          "wire": "fromDate",
+          "python": "from_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "toDate",
+          "python": "to_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "state",
+          "python": "state",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              "error"
+            ]
+          },
+          "required": false
+        },
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/MultiChequeListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/multi-cheques",
+      "name": "update_multi_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": "MultiChequeUpdateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/MultiChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/multi-cheques",
+      "name": "delete_multi_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": null,
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/multi-cheque",
+      "name": "get_multi_cheque",
+      "query": [
+        {
+          "wire": "chequeId",
+          "python": "cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientChequeId",
+          "python": "client_cheque_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/MultiChequeResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/payouts",
+      "name": "create_payout",
+      "query": [],
+      "pathParams": [],
+      "body": "AppPayoutCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/AppPayoutResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/payouts",
+      "name": "list_payouts",
+      "query": [
+        {
+          "wire": "fromDate",
+          "python": "from_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "toDate",
+          "python": "to_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/AppPayoutListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/payout",
+      "name": "get_payout",
+      "query": [
+        {
+          "wire": "payoutId",
+          "python": "payout_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientPayoutId",
+          "python": "client_payout_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/AppPayoutResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/withdrawals",
+      "name": "create_withdrawal",
+      "query": [],
+      "pathParams": [],
+      "body": "WithdrawalCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/WithdrawalResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/withdrawals",
+      "name": "list_withdrawals",
+      "query": [
+        {
+          "wire": "fromDate",
+          "python": "from_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "toDate",
+          "python": "to_date",
+          "schema": {
+            "format": "date-time",
+            "example": "2024-12-23T12:50:15.570Z",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "status",
+          "python": "status",
+          "schema": {
+            "example": "COMPLETED",
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "COMPLETED",
+              "FAIL"
+            ]
+          },
+          "required": false
+        },
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/WithdrawalListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/withdrawal",
+      "name": "get_withdrawal",
+      "query": [
+        {
+          "wire": "withdrawalId",
+          "python": "withdrawal_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientWithdrawalId",
+          "python": "client_withdrawal_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/WithdrawalResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/withdrawal-quotas",
+      "name": "get_withdrawal_quotas",
+      "query": [
+        {
+          "wire": "network",
+          "python": "network",
+          "schema": {
+            "example": "TON",
+            "type": "string",
+            "enum": [
+              "TON",
+              "BSC",
+              "ETH",
+              "BTC",
+              "TRX",
+              "SOL",
+              "LTC"
+            ]
+          },
+          "required": true
+        },
+        {
+          "wire": "asset",
+          "python": "asset",
+          "schema": {
+            "example": "USDT",
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/WithdrawalQuotasResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/withdrawal-link",
+      "name": "create_withdrawal_link",
+      "query": [],
+      "pathParams": [],
+      "body": "WithdrawalLinkRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/WithdrawalLinkResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/mass-payouts",
+      "name": "create_mass_payouts",
+      "query": [],
+      "pathParams": [],
+      "body": "MassPayoutsCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/MassPayoutsCreateResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/currencies",
+      "name": "list_currencies",
+      "query": [
+        {
+          "wire": "kind",
+          "python": "kind",
+          "schema": {
+            "example": "crypto",
+            "type": "string",
+            "enum": [
+              "crypto",
+              "fiat"
+            ]
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/CurrencyResponseDto"
+        }
+      },
+      "response_code": "200",
+      "auth": false,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/rates",
+      "name": "get_rates",
+      "query": [
+        {
+          "wire": "base",
+          "python": "base",
+          "schema": {
+            "default": "USD",
+            "example": "USD",
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "assets",
+          "python": "assets",
+          "schema": {
+            "example": [
+              "BTC",
+              "ETH",
+              "XROCK"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/RateResponseDto"
+        }
+      },
+      "response_code": "200",
+      "auth": false,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invoices/payments/address",
+      "name": "create_invoice_payment_address",
+      "query": [
+        {
+          "wire": "invoiceId",
+          "python": "invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "clientInvoiceId",
+          "python": "client_invoice_id",
+          "schema": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": "InvoiceCreatePaymentAddressRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/InvoicePaymentAddressResponseDto"
+      },
+      "response_code": "201",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/swap",
+      "name": "create_swap",
+      "query": [],
+      "pathParams": [],
+      "body": "SwapCreateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/SwapResponseDto"
+      },
+      "response_code": "201",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/swap/estimate",
+      "name": "estimate_swap",
+      "query": [],
+      "pathParams": [],
+      "body": "SwapEstimateRequestDto",
+      "response": {
+        "$ref": "#/components/schemas/SwapEstimateResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/swaps",
+      "name": "list_swaps",
+      "query": [
+        {
+          "wire": "cursor",
+          "python": "cursor",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "wire": "limit",
+          "python": "limit",
+          "schema": {
+            "maximum": 1000,
+            "example": 100,
+            "type": "number"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/SwapListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/swap/assets-in",
+      "name": "get_swap_assets_in",
+      "query": [
+        {
+          "wire": "assetOut",
+          "python": "asset_out",
+          "schema": {
+            "example": "BTC",
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/SwapAssetsListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/swap/assets-out",
+      "name": "get_swap_assets_out",
+      "query": [
+        {
+          "wire": "assetIn",
+          "python": "asset_in",
+          "schema": {
+            "example": "USDT",
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/SwapAssetsListResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/swap/params",
+      "name": "get_swap_params",
+      "query": [
+        {
+          "wire": "assetIn",
+          "python": "asset_in",
+          "schema": {
+            "example": "USDT",
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "wire": "assetOut",
+          "python": "asset_out",
+          "schema": {
+            "example": "BTC",
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "pathParams": [],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/SwapRouteResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/swap/{id}",
+      "name": "get_swap",
+      "query": [],
+      "pathParams": [
+        {
+          "wire": "id",
+          "python": "id",
+          "schema": {
+            "example": "123456789",
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "body": null,
+      "response": {
+        "$ref": "#/components/schemas/SwapResponseDto"
+      },
+      "response_code": "200",
+      "auth": true,
+      "deprecated": false
+    }
+  ]
+}

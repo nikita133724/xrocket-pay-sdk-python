@@ -1,0 +1,38 @@
+# xRocket Pay SDK (unofficial)
+
+> Lightweight typed Python 3.11+ SDK for the xRocket **Current Pay API v1.0.0**, with matching sync/async clients, financial validation, signed webhook verification, checkout helpers and a local API-reference CLI.
+
+This is not an official xRocket library. The separate Exchange API and the retired Legacy transport are outside scope. Testnet is the default. Do not invent API capabilities or silently retry an ambiguous financial write. Persist business state in the integrating application.
+
+## Reference
+
+- [README](README.md): installation, scope and quick start.
+- [Client config](docs/config.md): application-managed configuration without required environment variable names.
+- [CLI reference](docs/cli.md): local method/signature listing and machine-readable manifest.
+- [AI integration guide](docs/ai-integration.md): instructions for safely integrating the SDK using actual public symbols.
+- [Endpoint manifest](src/xrocket_pay/endpoint_manifest.json): machine-readable documented REST routes, request/response field references and authentication.
+- [Typed API methods](src/xrocket_pay/_api.py): authoritative synchronous and asynchronous Python signatures.
+- [DTOs](src/xrocket_pay/types.py): documented data shapes.
+- [Official xRocket Current Pay API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api): provider specification and source of truth.
+
+## Integration guides
+
+- [Fixed-price checkout](docs/checkout.md): verify full payment, underpayment, and server-side records; separate internal balance and blockchain paths.
+- [Invoice payment options](docs/invoice_options.md): one invoice, official link or selected-network address.
+- [Exchange rates and fees](docs/pricing.md): Decimal, cache, adjustment and net-amount policies.
+- [Swap quote](docs/swaps.md): read-only estimate and route/balance checks, no rate guarantee.
+- [Mass payout planning](docs/payouts.md): exact nominal requirements and result correlation, no automatic payouts.
+- [Invoice payment summary](docs/invoice_summary.md): reported payment totals by asset, no entitlement decisions.
+- [Withdrawal preflight](docs/withdrawals.md): network, exact amount, fee and available balance before an explicit withdrawal.
+- [Merchant identifiers](docs/identifiers.md): stable client identifiers and resource lookup.
+- [Webhooks](docs/webhooks.md): authenticated events, durable deduplication and recovery.
+- [Pagination](docs/pagination.md): bounded cursor reads.
+- [Logging](docs/logging.md): opt-in safe technical diagnostics.
+- [Telegram formatting](docs/telegram.md): optional pure message and inline button formatting.
+- [Production checklist](docs/production.md): persistence, retries, status handling and release boundaries.
+- [Test report](docs/test_report.md): actual verified scenarios and explicit limitations.
+- [Release checklist](docs/release.md): package verification and publication boundaries.
+
+## AI tooling
+
+Run `xrocket-pay --help`, `xrocket-pay list`, `xrocket-pay describe METHOD`, or `xrocket-pay manifest` to discover the installed version offline. The CLI does not execute payments, load credentials or call external APIs.

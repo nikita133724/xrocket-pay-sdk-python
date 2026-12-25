@@ -1,0 +1,16 @@
+include README.md LICENSE CHANGELOG.md pyproject.toml .env.example .gitignore llms.txt
+recursive-include src/xrocket_pay *.py *.json py.typed
+recursive-include docs *.md
+recursive-include tests *.py
+recursive-include tools *.py
+include tools/testnet.env.example
+recursive-include .github/workflows *.yml
+prune backups
+prune patches
+prune runtime
+prune .xrocket-testnet-runs
+prune .venv
+prune .test-venv
+prune testnet-results
+exclude .env*
+include .env.example
