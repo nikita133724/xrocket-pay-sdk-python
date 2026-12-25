@@ -187,7 +187,7 @@ def test_deprecation_headers_emit_filtered_metadata_without_raw_values(variant, 
                "Link": '<https://docs.xrocket.exchange/api/pay/migration-cheques>; rel="deprecation"',
                "X-Other": "private-header-marker"}
     with caplog.at_level(logging.DEBUG, logger="xrocket_pay"):
-        call(variant, lambda _: httpx.Response(201, headers=headers, json={"chequeId": "c1"}),
+        call(variant, lambda _: httpx.Response(201, headers=headers, json={"chequeId": "c1", "asset": "TRX"}),
              "create_cheque", {"asset": "TRX", "amount": "1"})
     records = [r for r in caplog.records if r.name == "xrocket_pay"]
     assert len(records) == 1
@@ -202,7 +202,7 @@ def test_untrusted_deprecation_header_values_are_ignored(variant, caplog):
     headers = {"Deprecation": "private-header-marker", "Sunset": "private-header-marker",
                "Link": '<https://example.test/private-header-marker>; rel="deprecation"'}
     with caplog.at_level(logging.DEBUG, logger="xrocket_pay"):
-        call(variant, lambda _: httpx.Response(201, headers=headers, json={"chequeId": "c1"}),
+        call(variant, lambda _: httpx.Response(201, headers=headers, json={"chequeId": "c1", "asset": "TRX"}),
              "create_cheque", {"asset": "TRX", "amount": "1"})
     records = [r for r in caplog.records if r.name == "xrocket_pay"]
     assert len(records) == 1
@@ -241,7 +241,7 @@ def test_deprecation_metadata_failure_does_not_change_success(variant, caplog, m
     def broken(*args):
         raise RuntimeError("local diagnostics failed")
     monkeypatch.setattr("xrocket_pay._transport._deprecation_metadata", broken)
-    data = {"chequeId": "c1"}
+    data = {"chequeId": "c1", "asset": "TRX"}
     with caplog.at_level(logging.DEBUG, logger="xrocket_pay"):
         assert call(variant, lambda _: httpx.Response(201, json=data),
                     "create_cheque", {"asset": "TRX", "amount": "1"}) == data

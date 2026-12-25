@@ -2,7 +2,7 @@
 
 [Русский](#русский) · [English](#english) · [Example / Пример](#example)
 
-[SDK on PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) · Python 3.11+ · Current Pay API v1.0.0. This independent SDK is not affiliated with xRocket, and its tests do not guarantee that any given payment or network is available.
+[SDK on PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) · Python 3.11+ · Current Pay API v1.0.0. This independent SDK is not affiliated with xRocket, and its tests do not guarantee that any given payment or network is available.
 
 ## Русский
 

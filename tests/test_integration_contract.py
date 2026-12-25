@@ -27,10 +27,19 @@ CASE_IDS = [case["name"] for case in CASES]
 # Successful payouts echo the resolved xRocket user, not the Telegram user ID.
 # Успешная выплата возвращает внутреннего пользователя xRocket.
 CREATE_RESPONSES = {
-    "/api/v1/invoices": {"id": "invoice-id", "status": "active"},
-    "/api/v1/cheques": {"chequeId": "cheque-id"},
-    "/api/v1/personal-cheques": {"chequeId": "personal-id", "state": "active"},
-    "/api/v1/multi-cheques": {"chequeId": "multi-id", "state": "active"},
+    "/api/v1/invoices": {"id": "invoice-id", "status": "active",
+                          "priceCurrency": "USD", "priceAmount": "1.25",
+                          "clientInvoiceId": "sdk-invoice"},
+    "/api/v1/cheques": {"chequeId": "cheque-id", "asset": "USDT",
+                        "amount": "1.0", "clientChequeId": "sdk-cheque"},
+    "/api/v1/personal-cheques": {"chequeId": "personal-id", "state": "active",
+                                  "asset": "USDT", "amount": "0.5",
+                                  "target": "123", "targetType": "telegram_user_id",
+                                  "clientChequeId": "sdk-personal"},
+    "/api/v1/multi-cheques": {"chequeId": "multi-id", "state": "active",
+                               "asset": "USDT", "amount": "1.0",
+                               "users": 2, "amountPerUser": "0.5",
+                               "clientChequeId": "sdk-multi"},
     "/api/v1/payouts": {
         "payoutId": "payout-id", "status": "finished", "asset": "USDT",
         "amount": "0.1", "target": "456", "targetType": "user_id",
@@ -41,7 +50,11 @@ CREATE_RESPONSES = {
     "/api/v1/withdrawal-link": {
         "telegramMiniAppLink": "https://t.me/xrocket_testnet_bot/app?startapp=send_fixture",
     },
-    "/api/v1/invoices/payments/address": {"address": "synthetic-address"},
+    "/api/v1/invoices/payments/address": {"address": "synthetic-address",
+                                          "payCurrency": "USDT", "payNetwork": "TON",
+                                          "expiresAt": "2027-01-01T00:00:00Z"},
+    "/api/v1/swap/estimate": {"fromAsset": "USDT", "toAsset": "GRAM",
+                               "fromAmount": "2", "toAmount": "1", "rate": "0.5"},
     "/api/v1/swap": {
         "id": "swap-id", "status": "completed", "fromAsset": "USDT",
         "toAsset": "GRAM", "fromAmount": "1", "toAmount": "0.5",
@@ -67,7 +80,24 @@ def _response_fixture(case):
     if case["method"] == "GET" and case["path"] == "/api/v1/rates":
         return [{"currency": currency, "rate": "1.000000000000000001", **RESPONSE}
                 for currency in case["params"]["assets"]]
-    extra = CREATE_RESPONSES.get(case["path"], {}) if case["method"] == "POST" else {}
+    # Pinned literals are independent of implementation and request serialisation.
+    # Заглушки фиксируют идентификаторы, а не вычисляют их из запроса.
+    resource_responses = {
+        "get_balances": {"balances": [{"asset": "USDT", "balance": "1",
+                                      "available": "0.8", "holds": "0.2"}]},
+        "get_invoice": {"id": "sdk-invoiceId"},
+        "get_cheque": {"chequeId": "sdk-chequeId"},
+        "get_personal_cheque": {"chequeId": "sdk-chequeId"},
+        "get_multi_cheque": {"chequeId": "sdk-chequeId"},
+        "update_cheque": {"chequeId": "sdk-chequeId"},
+        "update_personal_cheque": {"chequeId": "sdk-chequeId"},
+        "update_multi_cheque": {"chequeId": "sdk-chequeId"},
+        "get_payout": {"payoutId": "sdk-payoutId"},
+        "get_withdrawal": {"withdrawalId": "sdk-withdrawalId"},
+        "get_swap": {"id": "sdk-test-id"},
+    }
+    extra = (CREATE_RESPONSES.get(case["path"], {}) if case["method"] == "POST"
+             else resource_responses.get(case["name"], {}))
     return {**RESPONSE, **extra}
 
 

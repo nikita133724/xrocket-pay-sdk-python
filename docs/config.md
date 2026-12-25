@@ -25,6 +25,7 @@ with XRocketPay(
     token=os.environ["MY_XROCKET_TESTNET_TOKEN"],
     environment="testnet",
     timeout=20,
+    operation_timeouts={"get_balances": 5},
     max_read_retries=2,
     max_response_bytes=8 * 1024 * 1024,
 ) as pay:
@@ -49,6 +50,7 @@ config = ClientConfig.from_mapping({
     "token": os.environ["MY_XROCKET_TESTNET_TOKEN"],
     "environment": "testnet",
     "timeout": 20,
+    "operation_timeouts": {"list_currencies": 5},
     "max_read_retries": 2,
 })
 
@@ -76,14 +78,63 @@ Each factory constructs an independent ordinary SDK client without issuing a req
 | `timeout` | `30` | Positive finite number of seconds, passed to HTTPX / Положительное конечное число секунд для HTTPX |
 | `max_read_retries` | `2` | Integer 0–8, extra retry attempts on eligible GET failures / Целое 0–8, число дополнительных попыток для подходящих ошибок GET |
 | `max_response_bytes` | `8388608` | Integer 1–134217728, response body limit in bytes / Целое 1–134217728, лимит размера тела ответа в байтах |
+| `operation_timeouts` | `None` | Optional mapping of raw SDK method names to positive finite seconds / Необязательный словарь имён REST-методов SDK и положительных конечных секунд |
 
-`ClientConfig.from_mapping` accepts only these five field names. Extra keys and invalid types raise `ValueError`. Numeric strings, e.g. `"20"`, are not implicitly converted; parse them first in your settings layer. Boolean values are not accepted as numeric settings. This object is immutable. No setting provides a custom external base URL, a webhook receiver or automatic environment switching.
+`ClientConfig.from_mapping` accepts only these six field names. Extra keys and invalid types raise `ValueError`. Numeric strings, e.g. `"20"`, are not implicitly converted; parse them first in your settings layer. Boolean values are not accepted as numeric settings. This object is immutable. No setting provides a custom external base URL, a webhook receiver or automatic environment switching.
 
-`ClientConfig.from_mapping` принимает только эти пять имён. Лишние ключи и некорректные типы вызывают `ValueError`. Числа из строк, например `"20"`, не преобразуются неявно: разберите их в своём слое настроек. Булевы значения не считаются числовыми параметрами. Объект неизменяем. Настройки не предоставляют произвольный внешний URL API, приёмник вебхуков или автоматическое переключение среды.
+`ClientConfig.from_mapping` принимает только эти шесть имён. Лишние ключи и некорректные типы вызывают `ValueError`. Числа из строк, например `"20"`, не преобразуются неявно: разберите их в своём слое настроек. Булевы значения не считаются числовыми параметрами. Объект неизменяем. Настройки не предоставляют произвольный внешний URL API, приёмник вебхуков или автоматическое переключение среды.
 
-A scalar timeout is forwarded to HTTPX; it is not a guaranteed wall-clock deadline for a multi-request helper with retries. The response limit is enforced while reading the body. The built-in transport requires identity content encoding, verifies TLS certificates, does not follow redirects, and uses `trust_env=False`: HTTPX does not implicitly load proxy or certificate settings from environment variables. Only eligible GET failures are retried; the documented estimate POST and all other non-GET operations are not automatically repeated.
+A scalar timeout is forwarded to HTTPX for connect, read, write and pool phases; it is not a guaranteed wall-clock deadline for a request or a multi-request helper with retries. The response limit is enforced while reading the body. The built-in transport requires identity content encoding, verifies TLS certificates, does not follow redirects, and uses `trust_env=False`: HTTPX does not implicitly load proxy or certificate settings from environment variables. Only eligible GET failures are retried; the documented estimate POST and all other non-GET operations are not automatically repeated.
 
-Числовой тайм-аут передаётся в HTTPX; он не является общим гарантированным сроком выполнения многоэтапного помощника с повторами. Размер ответа ограничивается при чтении тела. Штатный транспорт требует identity content encoding, проверяет TLS-сертификаты, не следует перенаправлениям и использует `trust_env=False`: HTTPX не подхватывает параметры прокси и сертификатов из окружения автоматически. Повторяются только подходящие сбои GET; оценка обмена через POST и другие не-GET операции автоматически не отправляются повторно.
+Числовой тайм-аут передаётся в HTTPX для фаз connect, read, write и ожидания пула (pool); он не является общим гарантированным сроком выполнения запроса или многоэтапного помощника с повторами. Размер ответа ограничивается при чтении тела. Штатный транспорт требует identity content encoding, проверяет TLS-сертификаты, не следует перенаправлениям и использует `trust_env=False`: HTTPX не подхватывает параметры прокси и сертификатов из окружения автоматически. Повторяются только подходящие сбои GET; оценка обмена через POST и другие не-GET операции автоматически не отправляются повторно.
+
+## Per-operation timeout overrides / Тайм-ауты отдельных методов
+
+```python
+import httpx
+from xrocket_pay import ClientConfig
+
+def mock(request):
+    if request.url.path == "/health":
+        assert request.extensions["timeout"]["read"] == 2
+        return httpx.Response(200, json={"status": "ok"})
+    assert request.url.path == "/api/v1/balances"
+    assert request.extensions["timeout"]["read"] == 30
+    return httpx.Response(200, json={"balances": []})
+
+config = ClientConfig(token="fixture", timeout=30, operation_timeouts={"health": 2})
+with config.create_sync(transport=httpx.MockTransport(mock)) as pay:
+    assert pay.health()["status"] == "ok"
+    assert pay.get_balances()["balances"] == []
+```
+
+**EN.** The same optional `operation_timeouts` mapping works directly with
+`XRocketPay(...)` and `AsyncXRocketPay(...)`, or through `ClientConfig`.
+Keys are exactly the documented Python method names (see the [endpoint
+manifest](../src/xrocket_pay/endpoint_manifest.json), for example
+`get_balances`, `list_invoices`, `create_invoice`, `get_swap`). Helper names,
+URLs and unknown keys are rejected; specify positive finite numbers, not
+strings, booleans or None per method. An omitted method keeps the client's
+ordinary scalar `timeout` (30 seconds by default). Overrides apply to each
+HTTP request in that operation, also during any eligible GET retry. They do
+not increase retry limits, enable write retries, reserve fees or establish
+an overall deadline. The supplied mapping is copied and stored as a read-only
+configuration snapshot, so changing the original mapping does not change an
+existing client. `safe_dict()` returns a fresh diagnostic copy.
+
+**RU.** Необязательный словарь `operation_timeouts` работает с обоими
+обычными конструкторами и `ClientConfig`. Ключи — точные Python-имена методов
+из [манифеста SDK](../src/xrocket_pay/endpoint_manifest.json), например
+`get_balances`, `list_invoices`, `create_invoice`, `get_swap`. Имена
+вспомогательных функций, URL и неизвестные ключи отклоняются; значения —
+положительные конечные числа (не строки, bool или None для конкретного
+метода). Если переопределение не указано, действует общий `timeout`
+(по умолчанию 30 секунд). Параметр применяется к каждому HTTP-запросу
+этого метода, в том числе допустимой повторной попытке GET. Он не меняет
+число повторов, не разрешает повтор финансовой операции, не резервирует
+комиссии и не задаёт общий дедлайн. Словарь копируется в неизменяемые
+настройки при создании клиента; изменение исходного словаря не затрагивает
+уже созданный клиент. `safe_dict()` возвращает отдельную копию.
 
 ## Custom transport for offline tests / Собственный транспорт для офлайн-тестов
 
@@ -112,9 +163,9 @@ with ClientConfig().create_sync(transport=httpx.MockTransport(mock_health)) as p
 
 ## Secrets and diagnostics / Секреты и диагностика
 
-`repr(config)`, `str(config)` and `config.safe_dict()` omit the token. Validation errors avoid echoing supplied values and unknown key names. This is diagnostic redaction, not encrypted storage. The actual token is accessible through `config.token` and ordinary object serialization such as `dataclasses.asdict(config)`, pickling or memory dumps. Never log the full input settings, source mapping, raw HTTP data, traceback-local variables or serialization of the settings object.
+`repr(config)`, `str(config)` and `config.safe_dict()` omit the token. Validation errors avoid echoing supplied values and unknown key names. This is diagnostic redaction, not encrypted storage. The actual token is accessible through `config.token` and can be exposed by object inspection, serialization or memory dumps. Some generic serializers cannot serialize a read-only override mapping; use `safe_dict()` for diagnostic serialization instead. Never log the full input settings, source mapping, raw HTTP data, traceback-local variables or serialization of the settings object.
 
-`repr(config)`, `str(config)` и `config.safe_dict()` скрывают токен. Сообщения проверки не повторяют переданные значения и неизвестные имена ключей. Это маскирование диагностики, а не шифрование. Настоящий токен доступен через `config.token` и обычную сериализацию объекта — например, `dataclasses.asdict(config)`, pickle или дамп памяти. Не журналируйте полные входные настройки, исходный словарь, сырые HTTP-данные, локальные переменные traceback или сериализацию объекта.
+`repr(config)`, `str(config)` и `config.safe_dict()` скрывают токен. Сообщения проверки не повторяют переданные значения и неизвестные имена ключей. Это маскирование диагностики, а не шифрование. Настоящий токен доступен через `config.token` и может раскрыться при инспекции, сериализации или дампе памяти. Некоторые универсальные сериализаторы не поддерживают неизменяемый словарь тайм-аутов; для диагностической сериализации используйте `safe_dict()`. Не журналируйте полные входные настройки, исходный словарь, сырые HTTP-данные, локальные переменные traceback или сериализацию объекта.
 
 Keep credentials in protected server-side configuration, separate environments and control operator access. After token rotation, construct a client with the new token and close the previous client. Do not hot-edit its internals. SDK configuration does not store orders or recover financial operations after a process restart.
 

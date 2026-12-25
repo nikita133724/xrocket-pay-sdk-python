@@ -9,21 +9,21 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, fields, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
+import inspect
 import json
 import math
 import re
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import Any, Literal, cast
 
 from .errors import APIError, XRocketError
 from .pricing import FeeQuote, FiatQuote, _exact, _number
 from .types import (InvoiceCallbackRequestDto, InvoiceCreateRequestDto, InvoiceCustomerRequestDto,
                     InvoiceCreatePaymentAddressRequestDto, InvoiceUrlRequestDto)
 
-if TYPE_CHECKING:
-    from . import AsyncXRocketPay, XRocketPay
+from . import AsyncXRocketPay, XRocketPay
 
 __all__ = [
     "CheckoutTerms", "Checkout", "InvoiceCreated", "CheckoutError", "CheckoutVerification",
@@ -42,6 +42,8 @@ _Clock = Callable[[], datetime]
 _PROBLEM_TYPE = re.compile(r"/api/problems/[a-z][a-z0-9_]{0,80}", re.ASCII)
 _MAX_PAYMENT_PAGES = 100
 _MAX_PAYMENT_ITEMS = 10_000
+_MAX_PAYMENT_EVIDENCE_BYTES = 16 * 1024 * 1024  # Conservative aggregate estimate.
+_EVM_HEX = re.compile(r"[0-9a-fA-F]+", re.ASCII)
 _PAYMENT_PAGE_SIZE = 100
 _RECORD_VERSION = 1
 _RECORD_MONEY_FIELDS = frozenset({
@@ -478,20 +480,43 @@ def _same_invoice(terms: CheckoutTerms, invoice_id: str, data: object) -> Mappin
         raise ValueError("invoice price does not match the fixed checkout")
     if row.get("minPayment") is not None:
         raise ValueError("open-amount invoice is not a fixed checkout")
-    # Explicitly sent same-currency option; no alternative payment currency.
-    if row.get("payCurrencies") != [terms.asset]:
+    # The field is optional on Current Pay responses. Its absence is not a
+    # multi-currency invoice; a present value must match the one agreed asset.
+    if "payCurrencies" in row and row["payCurrencies"] != [terms.asset]:
         raise ValueError("invoice payment currency mismatch")
     if "payoutCurrency" in row and row["payoutCurrency"] != terms.asset:
         raise ValueError("invoice payout currency mismatch")
+    if "expiresIn" in row:
+        lifetime = row["expiresIn"]
+        if type(lifetime) not in (int, float) or lifetime != terms.expires_in_ms:
+            raise ValueError("invoice lifetime mismatch")
     return row
 
 
 def _validated_invoice(terms: CheckoutTerms, invoice_id: str, data: object,
-                       now: datetime) -> datetime:
+                       now: datetime, *, request_started_at: datetime | None = None) -> datetime:
     row = _same_invoice(terms, invoice_id, data)
     if row.get("status") != "active":
         raise ValueError("new invoice is not active")
     expires_at = _timestamp(row.get("expiresAt"))
+    if "createdAt" in row:
+        # createdAt is required by InvoiceDto. Do not restart the lifetime when
+        # attaching an address to an existing invoice later.
+        created_at = _timestamp(row["createdAt"])
+    elif request_started_at is not None:
+        # For a fresh POST the locally captured request start is a conservative
+        # fallback. An existing invoice without its creation time is ambiguous.
+        created_at = request_started_at
+    else:
+        raise ValueError("missing existing invoice creation time")
+    starts = min(created_at, now)
+    if request_started_at is not None:
+        starts = min(starts, request_started_at)
+    lifetime = timedelta(milliseconds=terms.expires_in_ms)
+    # Subtract first: a huge agreed duration could exceed datetime.max, but
+    # the returned expiry itself is already bounded by the timestamp parser.
+    if expires_at - starts > lifetime:
+        expires_at = starts + lifetime
     if expires_at <= now:
         raise ValueError("invoice expired before address creation")
     return expires_at
@@ -561,21 +586,35 @@ def create_checkout(client: XRocketPay, terms: CheckoutTerms, *,
     _checked_terms(terms)
     invoice_body = terms.invoice_body(description=description, callback=callback, url=url,
                                      customer=customer, data=data, platform_id=platform_id)
-    if on_invoice_created is not None and not callable(on_invoice_created):
-        raise TypeError("on_invoice_created must be callable")
+    if on_invoice_created is not None:
+        if not callable(on_invoice_created):
+            raise TypeError("on_invoice_created must be callable")
+        if (inspect.iscoroutinefunction(on_invoice_created)
+                or inspect.isasyncgenfunction(on_invoice_created)
+                or inspect.iscoroutinefunction(getattr(on_invoice_created, "__call__", None))
+                or inspect.isasyncgenfunction(getattr(on_invoice_created, "__call__", None))):
+            raise TypeError("synchronous checkout requires a synchronous checkpoint")
     invoice_id = None
     stage = "network_validate"
     try:
         if terms.network not in get_checkout_networks(client, asset=terms.asset):
             raise _ValidationFailure("network_not_advertised_for_asset")
         stage = "invoice_create"
+        request_started_at = now()
         row = client.create_invoice(invoice_body)
         stage = "invoice_validate"
         invoice_id = _identifier(_map(row).get("id"), "invoice id")
-        expiry = _validated_invoice(terms, invoice_id, row, now())
+        expiry = _validated_invoice(terms, invoice_id, row, now(), request_started_at=request_started_at)
         if on_invoice_created is not None:
             stage = "checkpoint"
-            on_invoice_created(InvoiceCreated(invoice_id, terms.client_invoice_id, client.environment))
+            checkpoint_result = on_invoice_created(InvoiceCreated(invoice_id, terms.client_invoice_id, client.environment))
+            if inspect.isawaitable(checkpoint_result) or inspect.isasyncgen(checkpoint_result):
+                # Never await/schedule a hidden async callback. Close only an
+                # unstarted coroutine to avoid a lost-coroutine warning.
+                if (inspect.iscoroutine(checkpoint_result)
+                        and inspect.getcoroutinestate(checkpoint_result) == inspect.CORO_CREATED):
+                    checkpoint_result.close()
+                raise _ValidationFailure("checkpoint_must_be_sync")
         stage = "invoice_validate"
         if expiry <= now():
             raise _ValidationFailure("invoice_expired")
@@ -613,10 +652,11 @@ async def async_create_checkout(client: AsyncXRocketPay, terms: CheckoutTerms, *
         if terms.network not in await async_get_checkout_networks(client, asset=terms.asset):
             raise _ValidationFailure("network_not_advertised_for_asset")
         stage = "invoice_create"
+        request_started_at = now()
         row = await client.create_invoice(invoice_body)
         stage = "invoice_validate"
         invoice_id = _identifier(_map(row).get("id"), "invoice id")
-        expiry = _validated_invoice(terms, invoice_id, row, now())
+        expiry = _validated_invoice(terms, invoice_id, row, now(), request_started_at=request_started_at)
         if on_invoice_created is not None:
             stage = "checkpoint"
             await on_invoice_created(InvoiceCreated(invoice_id, terms.client_invoice_id, client.environment))
@@ -631,7 +671,7 @@ async def async_create_checkout(client: AsyncXRocketPay, terms: CheckoutTerms, *
     except asyncio.CancelledError as exc:
         # Keep structured cancellation semantics. Durable pre-request order ID
         # and checkpoint remain necessary for recovery from a process crash.
-        exc.add_note(f"checkout cancelled at {stage}; order={terms.client_invoice_id}, invoice={invoice_id}; reconcile")
+        exc.add_note(f"checkout cancelled at {stage}; reconcile the original order using your trusted durable checkpoint")
         raise
     except Exception as exc:
         error = _error(terms, stage, invoice_id, exc,
@@ -720,10 +760,58 @@ def _parse_payment_page(page: object) -> tuple[list[object], int | None, str | N
         raise _PageFailure("invalid_payment_page") from None
 
 
+def _checked_evidence_budget(max_evidence_bytes: int) -> int:
+    if type(max_evidence_bytes) is not int or not 1 <= max_evidence_bytes <= _MAX_PAYMENT_EVIDENCE_BYTES:
+        raise ValueError("max_evidence_bytes must be an integer within the checkout safety ceiling")
+    return max_evidence_bytes
+
+
+def _charge_payment_evidence(rows: list[object], remaining: int) -> int:
+    """Conservative aggregate object-size estimate without converting private data.
+
+    Raw REST pages can contain large opaque metadata. Count container slots,
+    scalar storage, strings and every nested value, without serializing them.
+    Repeated references are charged each time; excessive depth also fails closed.
+    """
+    def charge(value: object, depth: int) -> None:
+        nonlocal remaining
+        if depth > 64:
+            raise _PageFailure("payment_evidence_limit")
+        if isinstance(value, Mapping):
+            remaining -= 128 + 96 * len(value)
+            if remaining < 0:
+                raise _PageFailure("payment_evidence_limit")
+            for key, entry in value.items():
+                if not isinstance(key, str):
+                    raise _PageFailure("invalid_payment_page")
+                charge(key, depth + 1)
+                charge(entry, depth + 1)
+        elif isinstance(value, (list, tuple)):
+            remaining -= 64 + 8 * len(value)
+            if remaining < 0:
+                raise _PageFailure("payment_evidence_limit")
+            for entry in value:
+                charge(entry, depth + 1)
+        elif isinstance(value, str):
+            remaining -= 64 + 4 * len(value)
+        elif type(value) is int:
+            remaining -= 64 + (value.bit_length() + 3) // 4
+        elif value is None or type(value) in (bool, float):
+            remaining -= 64
+        else:
+            raise _PageFailure("invalid_payment_page")
+        if remaining < 0:
+            raise _PageFailure("payment_evidence_limit")
+
+    charge(rows, 0)
+    return remaining
+
+
 class _PaymentPageWalk:
     """Bounded cursor collection; never changes the invoice or creates a payment."""
-    def __init__(self) -> None:
+    def __init__(self, max_evidence_bytes: int) -> None:
         self.items: list[object] = []
+        self.remaining_evidence_bytes = max_evidence_bytes
         self.total: int | None = None
         self.seen: set[str] = set()
 
@@ -735,6 +823,7 @@ class _PaymentPageWalk:
             self.total = total
         if len(self.items) + len(items) > _MAX_PAYMENT_ITEMS:
             raise _PageFailure("payment_list_limit")
+        self.remaining_evidence_bytes = _charge_payment_evidence(items, self.remaining_evidence_bytes)
         self.items.extend(items)
         if self.total is not None and len(self.items) > self.total:
             raise _PageFailure("payment_list_changed")
@@ -756,9 +845,9 @@ class _PaymentPageWalk:
         return {"items": self.items, "pagination": pagination}
 
 
-def _collect_payment_pages(client: XRocketPay, invoice_id: str) -> dict[str, object]:
+def _collect_payment_pages(client: XRocketPay, invoice_id: str, max_evidence_bytes: int) -> dict[str, object]:
     cursor = None
-    walk = _PaymentPageWalk()
+    walk = _PaymentPageWalk(max_evidence_bytes)
     for _ in range(_MAX_PAYMENT_PAGES):
         cursor = walk.add(client.list_invoice_payments(invoice_id=invoice_id, cursor=cursor,
                                                         limit=_PAYMENT_PAGE_SIZE))
@@ -767,9 +856,10 @@ def _collect_payment_pages(client: XRocketPay, invoice_id: str) -> dict[str, obj
     raise _PageFailure("payment_page_limit")
 
 
-async def _async_collect_payment_pages(client: AsyncXRocketPay, invoice_id: str) -> dict[str, object]:
+async def _async_collect_payment_pages(client: AsyncXRocketPay, invoice_id: str,
+                                       max_evidence_bytes: int) -> dict[str, object]:
     cursor = None
-    walk = _PaymentPageWalk()
+    walk = _PaymentPageWalk(max_evidence_bytes)
     for _ in range(_MAX_PAYMENT_PAGES):
         cursor = walk.add(await client.list_invoice_payments(invoice_id=invoice_id, cursor=cursor,
                                                               limit=_PAYMENT_PAGE_SIZE))
@@ -779,18 +869,22 @@ async def _async_collect_payment_pages(client: AsyncXRocketPay, invoice_id: str)
 
 
 def verify_checkout_payment(checkout: Checkout, invoice: object, payment_page: object,
-                            *, queried_invoice_id: str) -> CheckoutVerification:
+                            *, queried_invoice_id: str,
+                            max_evidence_bytes: int = _MAX_PAYMENT_EVIDENCE_BYTES) -> CheckoutVerification:
     """Verify authenticated, complete invoice-scoped REST results, on-chain only.
 
     Caller must supply the complete authoritative payment list for exactly this
     invoice, from the same app/environment. Unknown/partial data fails closed.
     """
+    _checked_evidence_budget(max_evidence_bytes)
     return _verify_payment(checkout.terms, checkout.invoice_id, invoice, payment_page,
-                           queried_invoice_id=queried_invoice_id, internal=False)
+                           queried_invoice_id=queried_invoice_id, internal=False,
+                           max_evidence_bytes=max_evidence_bytes)
 
 
 def verify_internal_payment(terms: CheckoutTerms, invoice_id: str, invoice: object,
-                            payment_page: object, *, queried_invoice_id: str) -> CheckoutVerification:
+                            payment_page: object, *, queried_invoice_id: str,
+                            max_evidence_bytes: int = _MAX_PAYMENT_EVIDENCE_BYTES) -> CheckoutVerification:
     """Explicit opt-in verification of payment from xRocket balance, not a transfer.
 
     Use trusted persisted terms/ID from the same application and environment,
@@ -799,12 +893,15 @@ def verify_internal_payment(terms: CheckoutTerms, invoice_id: str, invoice: obje
     """
     _checked_terms(terms)
     _identifier(invoice_id, "invoice id")
+    _checked_evidence_budget(max_evidence_bytes)
     return _verify_payment(terms, invoice_id, invoice, payment_page,
-                           queried_invoice_id=queried_invoice_id, internal=True)
+                           queried_invoice_id=queried_invoice_id, internal=True,
+                           max_evidence_bytes=max_evidence_bytes)
 
 
 def _verify_payment(t: CheckoutTerms, invoice_id: str, invoice: object, payment_page: object,
-                    *, queried_invoice_id: str, internal: bool) -> CheckoutVerification:
+                    *, queried_invoice_id: str, internal: bool,
+                    max_evidence_bytes: int) -> CheckoutVerification:
     status = "unknown"
     if queried_invoice_id != invoice_id:
         return CheckoutVerification(False, status, "payment_query_mismatch")
@@ -820,6 +917,7 @@ def _verify_payment(t: CheckoutTerms, invoice_id: str, invoice: object, payment_
             return CheckoutVerification(False, status, "incomplete_payment_page")
         if not items:
             return CheckoutVerification(False, status, "invoice_not_paid")
+        _charge_payment_evidence(items, max_evidence_bytes)
         pay_ids: set[str] = set()
         tx_ids: set[str] = set()
         hashes: set[str] = set()
@@ -869,13 +967,25 @@ def _verify_payment(t: CheckoutTerms, invoice_id: str, invoice: object, payment_
                     if tx.get("tx") is not None:
                         raise ValueError("unexpected blockchain detail for internal payment")
                 else:
+                    # Optional field may be absent on confirmed provider rows;
+                    # explicit null/invalid finalization contradicts confirmation.
+                    if "finalizedAt" in tx:
+                        _timestamp(tx["finalizedAt"])
                     detail = _map(tx.get("tx"))
                     if (detail.get("status") != "confirmed" or detail.get("network") != t.network
                             or detail.get("currency") != t.asset or Fraction(_money(detail.get("amount"))) != tx_amount):
                         raise ValueError("blockchain transaction mismatch")
                     tx_hash = detail.get("txHash")
-                    if not isinstance(tx_hash, str) or not _HASH.fullmatch(tx_hash) or tx_hash in hashes:
-                        raise ValueError("missing/duplicate blockchain hash")
+                    if not isinstance(tx_hash, str) or not _HASH.fullmatch(tx_hash):
+                        raise ValueError("missing blockchain hash")
+                    if t.network in ("ETH", "BSC"):
+                        # EVM hex encodes the same bytes in either case. Other
+                        # networks may use case-sensitive base58/base64 encodings.
+                        digest = tx_hash[2:] if tx_hash[:2].lower() == "0x" else tx_hash
+                        if _EVM_HEX.fullmatch(digest):
+                            tx_hash = "0x" + digest.lower()
+                    if tx_hash in hashes:
+                        raise ValueError("duplicate blockchain hash")
                     hashes.add(tx_hash)
                 subtotal += tx_amount
             if subtotal != pg:
@@ -908,7 +1018,7 @@ def _safe_invoice_status(row: object) -> str:
 
 
 def _read_payment_evidence(client: XRocketPay, terms: CheckoutTerms, invoice_id: str,
-                           *, internal: bool) -> CheckoutVerification:
+                           *, internal: bool, max_evidence_bytes: int) -> CheckoutVerification:
     row = client.get_invoice(invoice_id=invoice_id)
     status = _safe_invoice_status(row)
     if status not in ("paid", "active", "partially_paid", "expired"):
@@ -918,14 +1028,15 @@ def _read_payment_evidence(client: XRocketPay, terms: CheckoutTerms, invoice_id:
     except (ValueError, TypeError, ArithmeticError):
         return CheckoutVerification(False, status, "invalid_or_ambiguous_payment")
     try:
-        page = _collect_payment_pages(client, invoice_id)
+        page = _collect_payment_pages(client, invoice_id, max_evidence_bytes)
     except _PageFailure as exc:
         return CheckoutVerification(False, status, str(exc))
-    return _verify_payment(terms, invoice_id, row, page, queried_invoice_id=invoice_id, internal=internal)
+    return _verify_payment(terms, invoice_id, row, page, queried_invoice_id=invoice_id,
+                           internal=internal, max_evidence_bytes=max_evidence_bytes)
 
 
 async def _async_read_payment_evidence(client: AsyncXRocketPay, terms: CheckoutTerms, invoice_id: str,
-                                       *, internal: bool) -> CheckoutVerification:
+                                       *, internal: bool, max_evidence_bytes: int) -> CheckoutVerification:
     row = await client.get_invoice(invoice_id=invoice_id)
     status = _safe_invoice_status(row)
     if status not in ("paid", "active", "partially_paid", "expired"):
@@ -935,41 +1046,54 @@ async def _async_read_payment_evidence(client: AsyncXRocketPay, terms: CheckoutT
     except (ValueError, TypeError, ArithmeticError):
         return CheckoutVerification(False, status, "invalid_or_ambiguous_payment")
     try:
-        page = await _async_collect_payment_pages(client, invoice_id)
+        page = await _async_collect_payment_pages(client, invoice_id, max_evidence_bytes)
     except _PageFailure as exc:
         return CheckoutVerification(False, status, str(exc))
-    return _verify_payment(terms, invoice_id, row, page, queried_invoice_id=invoice_id, internal=internal)
+    return _verify_payment(terms, invoice_id, row, page, queried_invoice_id=invoice_id,
+                           internal=internal, max_evidence_bytes=max_evidence_bytes)
 
 
-def check_checkout(client: XRocketPay, checkout: Checkout) -> CheckoutVerification:
+def check_checkout(client: XRocketPay, checkout: Checkout, *,
+                   max_evidence_bytes: int = _MAX_PAYMENT_EVIDENCE_BYTES) -> CheckoutVerification:
     """Authoritative status via bounded read-only cursor walk / Только чтение."""
+    _checked_evidence_budget(max_evidence_bytes)
     if client.environment != checkout.environment:
         return CheckoutVerification(False, "unknown", "environment_mismatch")
-    return _read_payment_evidence(client, checkout.terms, checkout.invoice_id, internal=False)
+    return _read_payment_evidence(client, checkout.terms, checkout.invoice_id, internal=False,
+                                  max_evidence_bytes=max_evidence_bytes)
 
 
-async def async_check_checkout(client: AsyncXRocketPay, checkout: Checkout) -> CheckoutVerification:
+async def async_check_checkout(client: AsyncXRocketPay, checkout: Checkout, *,
+                               max_evidence_bytes: int = _MAX_PAYMENT_EVIDENCE_BYTES) -> CheckoutVerification:
     """Async equivalent / Асинхронная сверка."""
+    _checked_evidence_budget(max_evidence_bytes)
     if client.environment != checkout.environment:
         return CheckoutVerification(False, "unknown", "environment_mismatch")
-    return await _async_read_payment_evidence(client, checkout.terms, checkout.invoice_id, internal=False)
+    return await _async_read_payment_evidence(client, checkout.terms, checkout.invoice_id, internal=False,
+                                              max_evidence_bytes=max_evidence_bytes)
 
 
 def check_internal_payment(client: XRocketPay, terms: CheckoutTerms, invoice_id: str,
-                           *, environment: str) -> CheckoutVerification:
+                           *, environment: str,
+                           max_evidence_bytes: int = _MAX_PAYMENT_EVIDENCE_BYTES) -> CheckoutVerification:
     """Verify the same invoice paid from xRocket balance; only API reads."""
+    _checked_evidence_budget(max_evidence_bytes)
     _checked_terms(terms)
     _identifier(invoice_id, "invoice id")
     if client.environment != environment:
         return CheckoutVerification(False, "unknown", "environment_mismatch")
-    return _read_payment_evidence(client, terms, invoice_id, internal=True)
+    return _read_payment_evidence(client, terms, invoice_id, internal=True,
+                                  max_evidence_bytes=max_evidence_bytes)
 
 
 async def async_check_internal_payment(client: AsyncXRocketPay, terms: CheckoutTerms, invoice_id: str,
-                                       *, environment: str) -> CheckoutVerification:
+                                       *, environment: str,
+                                       max_evidence_bytes: int = _MAX_PAYMENT_EVIDENCE_BYTES) -> CheckoutVerification:
     """Async equivalent / Асинхронная сверка оплаты с баланса."""
+    _checked_evidence_budget(max_evidence_bytes)
     _checked_terms(terms)
     _identifier(invoice_id, "invoice id")
     if client.environment != environment:
         return CheckoutVerification(False, "unknown", "environment_mismatch")
-    return await _async_read_payment_evidence(client, terms, invoice_id, internal=True)
+    return await _async_read_payment_evidence(client, terms, invoice_id, internal=True,
+                                              max_evidence_bytes=max_evidence_bytes)

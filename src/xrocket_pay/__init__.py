@@ -4,6 +4,18 @@ import logging as _logging
 from ._api import SyncEndpoints, AsyncEndpoints
 from ._transport import SyncTransport, AsyncTransport
 from .errors import XRocketError, APIError, AuthenticationError, ProtocolError, TransportError
+
+
+# Define the public classes before importing helpers so their runtime annotations
+# can refer to these exact classes without a circular import or a pickle path change.
+class XRocketPay(SyncEndpoints, SyncTransport):
+    """Synchronous Pay client; defaults to testnet / Синхронный клиент."""
+
+
+class AsyncXRocketPay(AsyncEndpoints, AsyncTransport):
+    """Asynchronous Pay client; defaults to testnet / Асинхронный клиент."""
+
+
 from .webhooks import (WebhookVerificationError, verify_webhook, webhook_delivery_id,
                        VerifiedWebhookEvent, verify_webhook_event, WebhookState, WebhookStatus)
 from .pricing import (AsyncFiatPricer, FiatPricer, FiatQuote, RateUnavailable, calculate_fiat_quote,
@@ -49,15 +61,7 @@ from .invoice_summary import (
 
 _logging.getLogger(__name__).addHandler(_logging.NullHandler())
 
-class XRocketPay(SyncEndpoints, SyncTransport):
-    """Synchronous Pay client; defaults to testnet / Синхронный клиент."""
-
-
-class AsyncXRocketPay(AsyncEndpoints, AsyncTransport):
-    """Asynchronous Pay client; defaults to testnet / Асинхронный клиент."""
-
-
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 __all__ = [
     "XRocketPay", "AsyncXRocketPay", "XRocketError", "APIError",
     "AuthenticationError", "ProtocolError", "TransportError",

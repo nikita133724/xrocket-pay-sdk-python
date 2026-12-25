@@ -1088,14 +1088,14 @@ class EndpointContractTests(unittest.TestCase):
         calls = []
         def handler(request):
             calls.append(request)
-            return httpx.Response(200, json={"id": "test"})
+            return httpx.Response(200, json={"id": request.url.path.rsplit("/", 1)[-1]})
 
         # Every request uses an in-memory MockTransport; no actual API access.
         valid_ids = ("123456789", "123e4567-e89b-12d3-a456-426614174000")
         invalid_ids = ("a/b", "a%2fb", "..", "a?b", "a#b", "a\\b")
         with XRocketPay("synthetic-token", transport=httpx.MockTransport(handler)) as client:
             for item in valid_ids:
-                self.assertEqual(client.get_swap(item), {"id": "test"})
+                self.assertEqual(client.get_swap(item), {"id": item})
             for item in invalid_ids:
                 with self.assertRaisesRegex(ValueError, "resource identifier"):
                     client.get_swap(item)
@@ -1104,7 +1104,7 @@ class EndpointContractTests(unittest.TestCase):
             async with AsyncXRocketPay("synthetic-token",
                                        transport=httpx.MockTransport(handler)) as client:
                 for item in valid_ids:
-                    self.assertEqual(await client.get_swap(item), {"id": "test"})
+                    self.assertEqual(await client.get_swap(item), {"id": item})
                 for item in invalid_ids:
                     with self.assertRaisesRegex(ValueError, "resource identifier"):
                         await client.get_swap(item)

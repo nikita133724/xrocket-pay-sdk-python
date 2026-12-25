@@ -6,7 +6,7 @@
 
 ### Поддерживаемая версия
 
-Актуальный проверенный опубликованный релиз — [xrocket-pay-sdk 0.4.0](https://pypi.org/project/xrocket-pay-sdk/0.4.0/), Python 3.11+. Используйте свежую поддерживаемую версию, проверяйте изменения перед обновлением и фиксируйте версию своего приложения. Публикация текущего релиза имеет PyPI provenance. SDK независим от xRocket, не хранит клиентские балансы и не осуществляет финансовые действия самостоятельно. Тесты, аудит и происхождение пакета снижают риски, но не гарантируют отсутствие дефектов.
+Актуальный проверенный опубликованный релиз — [xrocket-pay-sdk 0.4.1](https://pypi.org/project/xrocket-pay-sdk/0.4.1/), Python 3.11+. Используйте свежую поддерживаемую версию, проверяйте изменения перед обновлением и фиксируйте версию своего приложения. Публикация текущего релиза имеет PyPI provenance. SDK независим от xRocket, не хранит клиентские балансы и не осуществляет финансовые действия самостоятельно. Тесты, аудит и происхождение пакета снижают риски, но не гарантируют отсутствие дефектов.
 
 См. [production guide](docs/production.md), [webhook guide](docs/webhooks.md), [logging](docs/logging.md) и [отчёт о проверках](docs/test_report.md).
 
@@ -31,7 +31,7 @@
 
 ### Supported release
 
-The current audited published release is [xrocket-pay-sdk 0.4.0](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) for Python 3.11+. Use a maintained release, review upgrade changes and pin the version tested for your application. PyPI records provenance for the current release. This SDK is independent of xRocket; it does not hold internal customer balances or execute financial actions autonomously. Tests, audits and package provenance reduce risks but do not guarantee defect-free software.
+The current audited published release is [xrocket-pay-sdk 0.4.1](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) for Python 3.11+. Use a maintained release, review upgrade changes and pin the version tested for your application. PyPI records provenance for the current release. This SDK is independent of xRocket; it does not hold internal customer balances or execute financial actions autonomously. Tests, audits and package provenance reduce risks but do not guarantee defect-free software.
 
 See the [production guide](docs/production.md), [webhook guide](docs/webhooks.md), [logging](docs/logging.md), and [verification report](docs/test_report.md).
 

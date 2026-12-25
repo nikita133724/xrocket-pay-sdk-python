@@ -35,6 +35,8 @@ def test_extra_run(tmp_path, capsys, fail_first, valid_link, expected_posts, exp
                 ident="res-"+b["clientChequeId"]
                 item={"chequeId":ident, **b, "state":"active","deleted":False,
                     "links":({"telegramMiniAppLink":"https://t.me/xrocket_testnet_bot/app?startapp=mc_fake"} if valid_link and path.endswith("multi-cheques") else {"telegramBotLink":("https://t.me/xrocket_testnet_bot?start=fake" if valid_link else "https://t.me/xrocket_bot?start=fake")})}
+                if path.endswith("multi-cheques"):
+                    item["amount"] = format(Decimal(b["amountPerUser"]) * b["users"], "f")
                 fixtures[ident]=item
                 return httpx.Response(201,json=item)
             ident=req.url.params.get("chequeId")

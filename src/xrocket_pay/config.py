@@ -3,17 +3,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Self
+from types import MappingProxyType
+from typing import Any, Self
 
 import httpx
 
-from ._transport import Environment, _DEFAULT_RESPONSE_BYTES, _validate_config
+from ._transport import (Environment, _DEFAULT_RESPONSE_BYTES, _validate_config,
+                         _validate_operation_timeouts)
 
-if TYPE_CHECKING:
-    from . import AsyncXRocketPay, XRocketPay
+from . import AsyncXRocketPay, XRocketPay
 
 
-_KEYS = frozenset({"token", "environment", "timeout", "max_read_retries", "max_response_bytes"})
+_KEYS = frozenset({"token", "environment", "timeout", "max_read_retries", "max_response_bytes",
+                   "operation_timeouts"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +31,7 @@ class ClientConfig:
     timeout: float = 30
     max_read_retries: int = 2
     max_response_bytes: int = _DEFAULT_RESPONSE_BYTES
+    operation_timeouts: Mapping[str, float] | None = field(default=None, hash=False)
 
     def __post_init__(self) -> None:
         # Reject malformed input before dictionary lookups or numeric conversions.
@@ -48,6 +51,8 @@ class ClientConfig:
                              self.max_read_retries, self.max_response_bytes)
         except OverflowError:
             raise ValueError("timeout must be a positive finite number") from None
+        options = _validate_operation_timeouts(self.operation_timeouts)
+        object.__setattr__(self, "operation_timeouts", None if options is None else MappingProxyType(options))
 
     @classmethod
     def from_mapping(cls, settings: Mapping[str, Any]) -> Self:
@@ -67,6 +72,7 @@ class ClientConfig:
             "environment": self.environment, "timeout": self.timeout,
             "max_read_retries": self.max_read_retries,
             "max_response_bytes": self.max_response_bytes,
+            "operation_timeouts": None if self.operation_timeouts is None else dict(self.operation_timeouts),
         }
 
     def create_sync(self, *, transport: httpx.BaseTransport | None = None) -> XRocketPay:
@@ -75,7 +81,8 @@ class ClientConfig:
 
         return XRocketPay(token=self.token, environment=self.environment, timeout=self.timeout,
                           max_read_retries=self.max_read_retries,
-                          max_response_bytes=self.max_response_bytes, transport=transport)
+                          max_response_bytes=self.max_response_bytes,
+                          operation_timeouts=self.operation_timeouts, transport=transport)
 
     def create_async(self, *, transport: httpx.AsyncBaseTransport | None = None) -> AsyncXRocketPay:
         """Construct an async client, no await needed / Создаём клиент без await."""
@@ -83,7 +90,8 @@ class ClientConfig:
 
         return AsyncXRocketPay(token=self.token, environment=self.environment, timeout=self.timeout,
                                max_read_retries=self.max_read_retries,
-                               max_response_bytes=self.max_response_bytes, transport=transport)
+                               max_response_bytes=self.max_response_bytes,
+                          operation_timeouts=self.operation_timeouts, transport=transport)
 
 
 __all__ = ["ClientConfig"]

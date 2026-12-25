@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
 
 from .checkout import (
     Checkout, CheckoutTerms, _Clock, _ValidationFailure, _checked_terms, _error,
@@ -17,8 +16,7 @@ from .checkout import (
 from .telegram import Environment, _action_link, _links
 from .types import InvoiceCreatePaymentAddressRequestDto
 
-if TYPE_CHECKING:
-    from . import AsyncXRocketPay, XRocketPay
+from . import AsyncXRocketPay, XRocketPay
 
 __all__ = ["attach_payment_address", "async_attach_payment_address", "invoice_payment_link"]
 
@@ -104,8 +102,7 @@ async def async_attach_payment_address(client: AsyncXRocketPay, terms: CheckoutT
         return _validated_address(terms, invoice_id, client.environment, expiry, address, now())
     except asyncio.CancelledError as exc:
         # Cancellation is not proof that the POST did not take effect.
-        exc.add_note(f"checkout cancelled at {stage}; order={terms.client_invoice_id}, "
-                     f"invoice={invoice_id}; reconcile")
+        exc.add_note(f"checkout cancelled at {stage}; reconcile the original order using your trusted durable checkpoint")
         raise
     except Exception as exc:
         error = _error(terms, stage, invoice_id, exc, unknown=stage == "address_validate")

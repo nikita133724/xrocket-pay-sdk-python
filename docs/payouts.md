@@ -78,6 +78,24 @@ conservative input limits and the portable [ID profile](identifiers.md);
 other valid raw API options such as callback metadata remain available
 through ordinary SDK methods.
 
+**RU.** В одиночной и массовой выплате `description` — необязательное
+описание от отправителя. В [официальной OpenAPI-схеме](https://pay.api.xrocket.exchange/api/docs-json)
+нет отдельного поля для текста или отключения Telegram-уведомления
+получателя. Отображение описания в уведомлении xRocket не гарантируется
+документацией. `callback` предназначен для webhook приложения, а не для
+сообщений получателю. Собственное уведомление вашего бота оформляйте отдельно
+после подтверждённого завершения выплаты, с необходимым согласием получателя
+и идемпотентной обработкой события.
+
+**EN.** For both single and mass payouts, optional `description` is
+sender-supplied payout metadata. The
+[official OpenAPI schema](https://pay.api.xrocket.exchange/api/docs-json)
+does not expose a separate recipient Telegram message or notification toggle,
+and does not guarantee that the description appears in xRocket's notification.
+The `callback` field controls the application's webhook, not recipient
+messages. Format your own bot notification separately after verified settlement,
+with appropriate recipient consent and idempotent event handling.
+
 **RU.** `MassPayoutPlan` содержит записи, актив, `total`, `available`,
 `balance_sufficient`, `quoted_at` и `fee_estimate=None`. None —
 неизвестная комиссия, не обещание бесплатного перевода. DTO выплат не
@@ -151,8 +169,11 @@ assert not result.all_finished
 **RU.** Чистая `reconcile_mass_payouts` сначала проверяет контракт ответа:
 суммы, активы, количество записей и тип получателя. Сопоставление делается
 только по clientPayoutId, результат возвращается в исходном порядке.
-Успешные записи содержат внутренний ID xRocket (`targetType="user_id"`),
-а отклонённые — исходный Telegram ID; это разные пространства ID.
+Успешная запись может содержать исходный Telegram ID (`targetType="telegram_user_id"`),
+который должен точно совпасть с запросом, либо непрозрачный внутренний ID xRocket
+(`targetType="user_id"`); отклонённые записи содержат исходный Telegram ID.
+Значения provider_target и provider_target_type в успешном результате сохраняют
+тип полученного ID. Username не используется для сопоставления.
 Нельзя сопоставлять записи по позиции или одинаковой сумме. При отсутствующем
 ID, неизвестном статусе или несовпадающем явно переданном описании нужна
 ручная сверка. Противоречивый пакет целиком даёт состояние manual, а не
@@ -161,9 +182,12 @@ ID, неизвестном статусе или несовпадающем яв
 **EN.** Pure `reconcile_mass_payouts` first validates the shared response
 contract: amounts, assets, multiplicity and target kind. It correlates only
 by explicit client ID; returned outcomes are ordered like the original plan.
-Success records contain the resolved internal xRocket user ID
-(`targetType="user_id"`); rejected records echo the submitted Telegram
-recipient. Do not equate these namespaces. The parser never guesses
+Success may echo the submitted Telegram ID
+(`targetType="telegram_user_id"`), which must match exactly, or return an
+opaque resolved xRocket ID (`targetType="user_id"`). Rejected rows echo
+the submitted Telegram recipient. Successful outcomes retain
+provider_target and provider_target_type so applications do not equate the
+two namespaces. A username is never used for correlation. The parser never guesses
 an identity from order or equal amounts. Missing IDs, unknown statuses or
 a conflicting echoed description require manual reconciliation. An
 inconsistent batch yields manual outcomes throughout rather than confirmation.

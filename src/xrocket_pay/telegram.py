@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from html import escape
 from typing import Literal, NotRequired, TypedDict
 
+from .webhooks import _payment_finality
+
 Language = Literal["ru", "en"]
 Environment = Literal["testnet", "production"]
 DTO = Mapping[str, object]
@@ -171,10 +173,22 @@ def payment_message(data: DTO, *, language: Language = "ru", environment: Enviro
         "cancelled": ("🚫 Платёж отменён", "🚫 Payment cancelled"),
         "failed": ("❌ Платёж не прошёл", "❌ Payment failed"),
     }
+    # Share the verifier's finality rule, preserving explicit null vs absence.
+    # Не превращаем неизвестный или незавершённый платёж в квитанцию.
+    evidence = {"finalizedAt": data["finalizedAt"]} if "finalizedAt" in data else {}
+    terminal = _payment_finality(evidence)
+    unknown = ("ℹ️ Статус платежа неизвестен, требуется сверка",
+               "ℹ️ Payment status unavailable; reconciliation needed")
     card.money(("Сумма платежа", "Payment amount"), "payAmount", "payCurrency")
-    if status == "paid":
-        card.money(("Зачислено после комиссии", "Net received"), "receiveAmount", "receiveCurrency")
-    return card.render(titles.get(status, ("ℹ️ Статус платежа неизвестен", "ℹ️ Payment status unavailable")))
+    if terminal is True and status != "pending":
+        title = titles.get(status, unknown)
+        if status == "paid":
+            card.money(("Зачислено после комиссии", "Net received"), "receiveAmount", "receiveCurrency")
+    elif terminal is False and status == "pending":
+        title = titles["pending"]
+    else:
+        title = unknown
+    return card.render(title)
 
 
 def cheque_message(data: DTO, *, amount: str | None = None, language: Language = "ru",
@@ -204,7 +218,7 @@ def cheque_message(data: DTO, *, amount: str | None = None, language: Language =
     }
     unknown = ("ℹ️ Статус чека неизвестен", "ℹ️ Cheque status unavailable")
     url = None
-    if deleted is True:
+    if deleted is True and state in ("active", "error"):
         title = ("🚫 Чек отменён", "🚫 Cheque cancelled")
     elif deleted is not False:
         title = unknown
@@ -236,7 +250,7 @@ def _cheque(data: DTO, multi: bool, language: Language, environment: Environment
     state, deleted = _status(data, "state"), data.get("deleted")
     button = ("Получить свою долю", "Claim my share") if multi else ("Получить чек", "Claim cheque")
     url = None
-    if deleted is True:
+    if deleted is True and (state == "active" or (multi and state == "error")):
         title = ("🚫 " + name[0] + " отменён", "🚫 " + name[1] + " cancelled")
     elif deleted is not False:
         title = ("ℹ️ Статус чека неизвестен", "ℹ️ Cheque status unavailable")

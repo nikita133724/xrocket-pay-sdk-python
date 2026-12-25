@@ -11,12 +11,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, localcontext
 import re
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import Any, Literal, cast
 
 from .types import WithdrawalCreateRequestDto
 
-if TYPE_CHECKING:
-    from . import AsyncXRocketPay, XRocketPay
+from . import AsyncXRocketPay, XRocketPay
 
 __all__ = [
     "WithdrawalDebit", "WithdrawalIssue", "WithdrawalPreflightError",
@@ -86,7 +85,9 @@ def _sum(a: Decimal, b: Decimal) -> Decimal:
 def _precision(value: object) -> int:
     if type(value) is not int or not 0 <= value <= 64:
         raise WithdrawalPreflightError("invalid withdrawal precision")
-    return value
+    # Current withdrawal response contract truncates beyond nine fractional places.
+    # Даже если квота сообщает больше, не разрешаем потерю точности при записи.
+    return min(value, 9)
 
 
 def _places(value: Decimal) -> int:
@@ -192,7 +193,7 @@ class WithdrawalQuote:
         guarantee that the server will accept the operation or hold the fee.
         confirm=True не запускает вывод; подтверждение осуществляется приложением.
         """
-        if not self.ready:
+        if not self.ready or _places(self.amount) > min(self.precision, 9):
             raise WithdrawalPreflightError("withdrawal preflight is not ready; resolve the listed issues")
         if confirm is not True:
             raise WithdrawalPreflightError("explicit confirmation of recipient, amounts and estimated fee is required")

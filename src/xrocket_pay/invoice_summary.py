@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
+import re
 from types import MappingProxyType
 from typing import Any
 
@@ -20,6 +21,9 @@ __all__ = ["InvoicePaymentSummary", "summarize_invoice_payments", "get_invoice_s
 _STATES = ("paid", "pending", "expired", "failed", "cancelled")
 _INVOICE_STATES = ("active", "partially_paid", "paid", "expired", "cancelled")
 _MAX_ROWS = 10000
+_HEX_NETWORKS = frozenset({"BSC", "ETH", "BTC", "TRX", "LTC"})
+_NETWORK_CODES = _HEX_NETWORKS | {"TON", "SOL"}
+_HASH_HEX = re.compile(r"(?:0[xX])?([A-Fa-f0-9]{64})", re.ASCII)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +80,8 @@ def _remember(seen: set, key: object, issues: set[str], reason: str) -> None:
 
 
 def _payment(row: Mapping[str, Any], paid: bool, payment_ids: set, tx_ids: set,
-             hashes: set, issues: set[str]) -> tuple[str, Fraction, str, Fraction] | None:
+             hashes: set, issues: set[str], price_currency: str | None,
+             allowed_pay: str | None, currency_codes: dict[str, str]) -> tuple[str, Fraction, str, Fraction] | None:
     """A payment amount is an aggregate, never add it to transaction amounts."""
     if "id" in row:
         _remember(payment_ids, _identity(row["id"]), issues, "duplicate_payment_id")
@@ -85,6 +90,16 @@ def _payment(row: Mapping[str, Any], paid: bool, payment_ids: set, tx_ids: set,
         raise ValueError("missing or oversized transactions")
     pay = _currency(row.get("payCurrency"))
     receive = _currency(row.get("receiveCurrency"))
+    # Current Pay: payment.receiveCurrency is the exact invoice priceCurrency.
+    # Не подменяем валюту зачисления или допустимую валюту оплаты.
+    if receive != price_currency:
+        issues.add("payment_receive_currency_mismatch")
+    if allowed_pay is not None and pay != allowed_pay:
+        issues.add("payment_pay_currency_mismatch")
+    for code in (pay, receive):
+        # Do not silently normalize unknown asset codes or split ambiguous aliases.
+        if currency_codes.setdefault(code.casefold(), code) != code:
+            issues.add("ambiguous_currency_code")
     gross = Fraction(_money(row.get("payAmount"), allow_zero=not paid))
     net = Fraction(_money(row.get("receiveAmount"), allow_zero=True))
     subtotal = Fraction(0)
@@ -105,7 +120,13 @@ def _payment(row: Mapping[str, Any], paid: bool, payment_ids: set, tx_ids: set,
             digest = _identity(detail.get("txHash"), max_length=512)
             # EVM hex is case-insensitive; do not case-fold base58/base64.
             # Регистр важен для base58/base64, но не для hex-хешей EVM.
-            if network in ("ETH","BSC") and digest.lower().startswith("0x"):
+            canonical_network = network.upper()
+            if canonical_network in _NETWORK_CODES:
+                network = canonical_network
+            match = _HASH_HEX.fullmatch(digest) if network in _HEX_NETWORKS else None
+            if match is not None:
+                digest = match.group(1).lower()
+            elif network in ("ETH","BSC") and digest.lower().startswith("0x"):
                 digest = digest.lower()
             _remember(hashes, (network,digest), issues, "duplicate_chain_hash")
         if not paid:
@@ -170,6 +191,15 @@ def summarize_invoice_payments(invoice: Mapping[str, Any], payment_page: Mapping
             mode = "open"
     except (ValueError, TypeError):
         issues.add("invalid_invoice_terms")
+    # If specified, current API payCurrencies contains exactly the price code.
+    # Absence is allowed; do not invent a restriction that the response did not give.
+    allowed_pay = None
+    if "payCurrencies" in invoice:
+        currencies = invoice["payCurrencies"]
+        if asset is None or not isinstance(currencies, list) or currencies != [asset]:
+            issues.add("invalid_invoice_pay_currencies")
+        else:
+            allowed_pay = asset
     # numPayments is a creation field, not guaranteed on reads. Never infer it.
     # Не подставляем число строк вместо заданного при создании лимита.
     n = invoice.get("numPayments")
@@ -182,9 +212,13 @@ def summarize_invoice_payments(invoice: Mapping[str, Any], payment_page: Mapping
     gross: dict[str, Fraction] = defaultdict(Fraction)
     net: dict[str, Fraction] = defaultdict(Fraction)
     payment_ids, tx_ids, hashes = set(), set(), set()
+    currency_codes = {asset.casefold(): asset} if asset is not None else {}
     count = transaction_count = 0
     for row in rows:
         if "invoiceId" in row and row["invoiceId"] != queried_invoice_id:
+            issues.add("payment_invoice_mismatch")
+        if ("clientInvoiceId" in row and "clientInvoiceId" in invoice
+                and row["clientInvoiceId"] != invoice["clientInvoiceId"]):
             issues.add("payment_invoice_mismatch")
         transactions = row.get("transactions")
         if isinstance(transactions, list):
@@ -205,7 +239,8 @@ def summarize_invoice_payments(invoice: Mapping[str, Any], payment_page: Mapping
         elif state == "pending" and final == "finalized":
             issues.add("pending_status_finalized")
         try:
-            amounts = _payment(row, state == "paid", payment_ids, tx_ids, hashes, issues)
+            amounts = _payment(row, state == "paid", payment_ids, tx_ids, hashes, issues,
+                               asset, allowed_pay, currency_codes)
         except (ValueError, TypeError, OverflowError):
             issues.add("invalid_payment_evidence")
             continue

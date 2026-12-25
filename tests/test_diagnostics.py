@@ -53,12 +53,12 @@ def test_logs_do_not_contain_query_path_body_or_credentials(variant, caplog):
         return await c.get_swap(id="provider-id-marker")
 
     with caplog.at_level(logging.DEBUG, logger="xrocket_pay"):
-        call(variant, lambda _: httpx.Response(200, json={"id": "result-value-marker"}),
+        call(variant, lambda _: httpx.Response(200, json={"id": "provider-id-marker"}),
              lambda c: c.get_swap(id="provider-id-marker"), asynchronous)
         call(variant, lambda _: httpx.Response(200, json={"id": "response-marker"}),
              lambda c: c.get_invoice(client_invoice_id="client-id-marker"),
              lambda c: c.get_invoice(client_invoice_id="client-id-marker"))
-        call(variant, lambda _: httpx.Response(201, json={"id": "new-invoice-marker", "status": "active"}),
+        call(variant, lambda _: httpx.Response(201, json={"id": "new-invoice-marker", "status": "active", "priceCurrency": "USDT", "priceAmount": "1"}),
              lambda c: c.create_invoice({"priceCurrency": "USDT", "priceAmount": "1", "description": "body-marker"}),
              lambda c: c.create_invoice({"priceCurrency": "USDT", "priceAmount": "1", "description": "body-marker"}))
     records = events(caplog)
@@ -91,7 +91,7 @@ def test_read_retry_logs_attempts_without_request_details(variant, caplog, monke
 
     def handler(request):
         calls.append(request)
-        return httpx.Response(429, json={}) if len(calls) == 1 else httpx.Response(200, json={})
+        return httpx.Response(429, json={}) if len(calls) == 1 else httpx.Response(200, json={"id": "invoice-marker"})
 
     with caplog.at_level(logging.DEBUG, logger="xrocket_pay"):
         call(variant, handler,
@@ -150,7 +150,7 @@ def test_misconfigured_diagnostic_handler_does_not_change_operation(variant):
     logger.setLevel(logging.DEBUG)
     try:
         body = {"priceCurrency": "USDT", "priceAmount": "1"}
-        response = {"id": "safe-id", "status": "active"}
+        response = {"id": "safe-id", "status": "active", "priceCurrency": "USDT", "priceAmount": "1"}
         actual = call(variant, lambda _: httpx.Response(201, json=response),
                       lambda c: c.create_invoice(body), lambda c: c.create_invoice(body))
         assert actual == response

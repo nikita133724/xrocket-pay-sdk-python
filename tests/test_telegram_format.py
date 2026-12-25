@@ -86,14 +86,21 @@ def test_production_and_testnet_never_cross():
     assert "reply_markup" not in invoice_message(invoice(), environment="production")
 
 
-@pytest.mark.parametrize("fn", [personal_cheque_message, multi_cheque_message])
-def test_deleted_takes_precedence_and_no_possible_followup_claim(fn):
-    for status in ("active", "completed", "error"):
+@pytest.mark.parametrize("fn", [personal_cheque_message, multi_cheque_message, cheque_message])
+def test_deleted_cancels_only_documented_cancellable_states(fn):
+    for status in ("active", "completed", "error", "draft", "future"):
         card = fn(cheque(deleted=True, state=status), language="en")
-        assert "cancelled" in card["text"].lower() and "reply_markup" not in card
+        if status == "active" or (status == "error" and fn != personal_cheque_message):
+            assert "cancelled" in card["text"].lower()
+        else:
+            assert "status unavailable" in card["text"].lower()
+            assert "cancelled" not in card["text"].lower()
+        assert "reply_markup" not in card
     for status in ("completed", "error", "new"):
         assert "reply_markup" not in fn(cheque(state=status))
-    assert "reply_markup" not in fn(cheque(deleted=None))
+    for flag in (None, 1, 0, "true", "false"):
+        message = fn(cheque(deleted=flag), language="en")
+        assert "status unavailable" in message["text"] and "reply_markup" not in message
 
 
 def test_personal_and_multi_cheques_link_to_correct_experience():
@@ -176,6 +183,7 @@ def test_invalid_environment_or_language_fails_closed():
 def test_payment_is_one_payment_gross_and_net_not_the_invoice_price(status, heading):
     card = payment_message({"status":status, "payAmount":"2.50", "payCurrency":"USDT",
                             "receiveAmount":"2.48", "receiveCurrency":"USDT",
+                            "finalizedAt": None if status == "pending" else "2026-01-01T10:00:00Z",
                             "transactions":[{"payer":{"telegramId":"SECRET_ID"}}]}, language="en")
     assert heading in card["text"] and "2.5 USDT" in card["text"]
     assert "SECRET_ID" not in card["text"] and "reply_markup" not in card
@@ -183,6 +191,37 @@ def test_payment_is_one_payment_gross_and_net_not_the_invoice_price(status, head
         assert "Net received: <b>2.48 USDT</b>" in card["text"]
     else:
         assert "Net received" not in card["text"]
+
+
+@pytest.mark.parametrize("language", ["en", "ru"])
+@pytest.mark.parametrize("status", ["paid", "failed", "expired", "cancelled"])
+@pytest.mark.parametrize("finalized", [{}, {"finalizedAt": None}, {"finalizedAt": "bad"},
+    {"finalizedAt": "2026-01-01T10:00:00"}, {"finalizedAt": True}, {"finalizedAt": []},
+    {"finalizedAt": "x"*65}])
+def test_payment_without_reliable_finality_is_neutral(status, finalized, language):
+    card = payment_message({"status": status, "payAmount": "1", "payCurrency": "USDT",
+                            "receiveAmount": "0.9", "receiveCurrency": "USDT", **finalized},
+                           language=language)
+    assert ("reconciliation needed" if language == "en" else "требуется сверка") in card["text"]
+    assert "Net received" not in card["text"] and "Зачислено" not in card["text"]
+    assert "✅" not in card["text"] and "❌" not in card["text"] and "🚫" not in card["text"]
+    assert "reply_markup" not in card
+
+
+@pytest.mark.parametrize("finalized", [{}, {"finalizedAt": "2026-01-01T10:00:00Z"},
+                                       {"finalizedAt": "bad"}])
+def test_pending_without_explicit_nonterminal_timestamp_needs_reconciliation(finalized):
+    card = payment_message({"status": "pending", **finalized}, language="en")
+    assert "reconciliation needed" in card["text"] and "Payment processing" not in card["text"]
+
+
+def test_payment_finality_for_non_dict_mapping():
+    from types import MappingProxyType
+    data = MappingProxyType({"status":"paid", "finalizedAt":"2026-01-01T10:00:00+00:00",
+                             "payAmount":"1", "payCurrency":"USDT", "receiveAmount":"0.9",
+                             "receiveCurrency":"USDT"})
+    card = payment_message(data, language="en")
+    assert "Payment received" in card["text"] and "Net received" in card["text"]
 
 
 def old_cheque(**overrides):
@@ -218,7 +257,7 @@ def test_deprecated_current_cheque_unknown_or_invalid_amount_does_not_invent_zer
 @pytest.mark.parametrize(("state","deleted","heading"),[
     ("draft",False,"Cheque draft"),("completed",False,"Cheque fully claimed"),
     ("error",False,"Cheque claims paused"),("active",True,"Cheque cancelled"),
-    ("completed",True,"Cheque cancelled"),("active",None,"Cheque status unavailable"),
+    ("completed",True,"Cheque status unavailable"),("active",None,"Cheque status unavailable"),
     ("future",False,"Cheque status unavailable")])
 def test_deprecated_current_cheque_never_claim_action_on_inactive_or_deleted(state, deleted, heading):
     card = cheque_message(old_cheque(state=state, deleted=deleted), language="en")

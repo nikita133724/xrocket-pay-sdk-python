@@ -130,10 +130,10 @@ class InvoiceInternalTransactionDto(TypedDict, total=False):
     """API response schema / Схема ответа API."""
     id: Required[str]
     status: Required[Literal["pending", "confirming", "confirmed", "failed"]]
-    payAmount: str
-    payCurrency: str
-    receiveAmount: str
-    receiveCurrency: str
+    payAmount: str | None
+    payCurrency: str | None
+    receiveAmount: str | None
+    receiveCurrency: str | None
     comment: str
     payer: "InvoicePaymentPayerDto"
     createdAt: Required[str]
@@ -154,10 +154,10 @@ class InvoiceBlockchainTransactionDto(TypedDict, total=False):
     """API response schema / Схема ответа API."""
     id: Required[str]
     status: Required[Literal["pending", "confirming", "confirmed", "failed"]]
-    payAmount: str
-    payCurrency: str
-    receiveAmount: str
-    receiveCurrency: str
+    payAmount: str | None
+    payCurrency: str | None
+    receiveAmount: str | None
+    receiveCurrency: str | None
     comment: str
     payer: "InvoicePaymentPayerDto"
     createdAt: Required[str]
@@ -432,7 +432,11 @@ class PayoutCallbackDto(TypedDict, total=False):
 
 
 class AppPayoutResponseDto(TypedDict, total=False):
-    """API response schema / Схема ответа API."""
+    """Fresh payouts resolve an internal user_id or retain telegram_user_id.
+
+    Historical/testnet reads may also carry telegram_username. It is not a
+    valid target type for creating a new payout.
+    """
     payoutId: Required[str]
     clientPayoutId: str
     target: Required[str]

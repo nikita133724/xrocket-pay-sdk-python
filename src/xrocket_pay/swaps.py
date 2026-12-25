@@ -10,15 +10,14 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 import re
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import Any, Literal, cast
 
 from .identifiers import validate_client_id
 from .pagination import PaginationError, PaginationLimitError, async_iter_pages, iter_pages
 from .pricing import _asset_code, _number
 from .types import SwapCreateRequestDto, SwapEstimateRequestDto
 
-if TYPE_CHECKING:
-    from . import AsyncXRocketPay, XRocketPay
+from . import AsyncXRocketPay, XRocketPay
 
 __all__ = [
     "SwapMode", "SwapIssue", "SwapStatus", "SwapPreflightError", "SwapQuote",

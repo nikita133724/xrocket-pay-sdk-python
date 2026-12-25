@@ -191,3 +191,71 @@ def test_changed_total_across_pages_even_if_last_matches_actual():
     with XRocketPay("fixture",transport=httpx.MockTransport(handle)) as c, pytest.raises(PaginationError):
         get_invoice_summary(c,"inv-A")
     assert replies==[]
+
+
+@pytest.mark.parametrize("receive", ["TON", "USD", "usdt"])
+def test_invoice_receive_currency_mismatch_suppresses_totals(receive):
+    s = summary(page(paid(), dict(paid(2), receiveCurrency=receive)))
+    assert not s.complete and s.confirmed_paid is None
+    assert "payment_receive_currency_mismatch" in s.issues
+    assert not s.gross_by_currency and not s.net_by_currency
+
+
+@pytest.mark.parametrize("allowed", [[], ["TRX"], ["USDT","TRX"], ["usdt"], "USDT", None])
+def test_invalid_explicit_pay_currency_list_is_incomplete(allowed):
+    assert "invalid_invoice_pay_currencies" in summary(
+        page(paid()), invoice(payCurrencies=allowed)
+    ).issues
+
+
+def test_explicit_pay_currency_must_match_each_payment_exactly():
+    inv = invoice(payCurrencies=["USDT"])
+    s = summary(page(paid(3, asset="USDT")), inv)
+    assert s.complete and s.net_by_currency == {"USDT": Decimal("2")}
+    for bad in [paid(), paid(2, asset="usdt")]:
+        s = summary(page(bad), inv)
+        assert not s.complete and "payment_pay_currency_mismatch" in s.issues
+    # Without the optional payCurrencies field, observed gross codes are retained.
+    assert summary(page(paid())).complete
+    s = summary(page(paid(asset="usdt"), paid(2, asset="USDT")))
+    assert not s.complete and "ambiguous_currency_code" in s.issues
+
+
+def test_payment_client_invoice_id_conflict_is_incomplete():
+    s = summary(page(dict(paid(), clientInvoiceId="other")), invoice(clientInvoiceId="known"))
+    assert not s.complete and "payment_invoice_mismatch" in s.issues
+
+
+@pytest.mark.parametrize("network", ["ETH", "BSC", "TRX", "BTC", "LTC"])
+def test_known_hex_tx_hash_duplicates_across_case_and_prefix(network):
+    a,b = paid(1,True),paid(2,True)
+    h = "abcdeffedcba0123" * 4
+    a["transactions"][0]["tx"].update(network=network,txHash="0x"+h)
+    b["transactions"][0]["tx"].update(network=network.lower(),txHash=h.upper())
+    s = summary(page(a,b))
+    assert not s.complete and "duplicate_chain_hash" in s.issues
+
+
+def test_hashes_on_distinct_networks_and_case_sensitive_nonhex_not_combined():
+    a,b = paid(1,True),paid(2,True)
+    a["transactions"][0]["tx"].update(network="ETH",txHash="a" * 64)
+    b["transactions"][0]["tx"].update(network="BSC",txHash="a" * 64)
+    assert summary(page(a,b)).complete
+    a["transactions"][0]["tx"].update(network="SOL",txHash="abcdEF")
+    b["transactions"][0]["tx"].update(network="SOL",txHash="abcdef")
+    assert summary(page(a,b)).complete
+
+
+def test_currency_mismatch_sync_async_get_helpers():
+    def handle(req):
+        assert req.method == "GET"
+        return httpx.Response(200, json=invoice() if req.url.path.endswith("/invoice")
+                              else page(dict(paid(), receiveCurrency="TON")))
+    with XRocketPay("fixture",transport=httpx.MockTransport(handle)) as c:
+        s=get_invoice_summary(c, "inv-A")
+        assert "payment_receive_currency_mismatch" in s.issues and not s.complete
+    async def once():
+        async with AsyncXRocketPay("fixture",transport=httpx.MockTransport(handle)) as c:
+            a = await async_get_invoice_summary(c,"inv-A")
+            assert a==s and not a.net_by_currency
+    asyncio.run(once())

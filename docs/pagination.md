@@ -58,12 +58,15 @@ async def async_collect_payments(client, invoice_id):
 `CursorPage(items, next_cursor, total)`: items — кортеж исходных словарей
 записей. Помощники `collect_items` / `async_collect_items` возвращают один
 список только после успешного исчерпания итератора. Фильтры — именованные
-аргументы Python обычного list-метода; при запуске обхода они копируются.
-К ним добавляются `cursor=None`, `limit=100`, `max_pages=20`,
+аргументы Python обычного list-метода; они копируются уже при создании
+итератора, до первого чтения (запросов в этот момент ещё нет). К ним добавляются `cursor=None`, `limit=100`, `max_pages=20`,
 `max_items=2000`. Все три числовых ограничения должны быть положительными
-целыми. В каждый запрос передаётся `min(limit, max_items)` (не выше 1000),
-при этом общий объём ограничен max_items; слишком большая страница
-отклоняется, а не обрезается. Неподдерживаемые фильтры отвергает исходный
+целыми. Запрос использует меньшую из заданного limit и оставшегося
+числа записей до max_items (не выше 1000). Если max_items ровно исчерпан,
+но остался курсор и max_pages ещё позволяет запрос, выполняется один
+контрольный GET с limit=1. Только пустая конечная страница завершит обход.
+Лишняя запись или ещё один курсор в контрольном ответе дают ошибку лимита;
+общий бюджет записей не превышается, лишние записи не выдаются. Неподдерживаемые фильтры отвергает исходный
 метод. Сохранившийся курсор можно передать для продолжения **того же**
 метода, приложения, окружения и фильтров. Счётчики ограничений начинаются
 заново при явном продолжении, прежний курсор не меняет запрос.
@@ -72,11 +75,14 @@ async def async_collect_payments(client, invoice_id):
 `CursorPage(items, next_cursor, total)`; items is a tuple of unchanged record
 dictionaries. `collect_items` / `async_collect_items` return one list only
 after successful exhaustion. Pass the original list method's Python keyword
-filters, which are copied at traversal start, plus `cursor=None`, `limit=100`,
+filters, which are copied when constructing the iterator, before the first
+read (no I/O on construction), plus `cursor=None`, `limit=100`,
 `max_pages=20`, `max_items=2000`. All three numeric bounds must be positive
-integers. Each request uses a fixed page size of `min(limit, max_items)`
-(up to 1000), and reaching the overall item budget stops further traversal.
-An oversized page is rejected rather than sliced. Unknown filters are
+integers. Each request uses the lesser of the requested limit and the
+remaining item budget (at most 1000). At exactly max_items with a continuation
+cursor and page budget remaining, one probing GET with limit=1 is allowed.
+Only an empty terminal page completes traversal; an extra record or extra
+continuation raises a limit error without yielding over-budget records. Unknown filters are
 rejected by the raw method. A saved cursor may resume **the same** method,
 app, environment and filters. An explicit resume resets budget counters;
 do not reuse cursors for another query or owner.
@@ -87,6 +93,8 @@ do not reuse cursors for another query or owner.
 поставщиком конец списка. Пустая страница с новым курсором не завершает
 обход. Все методы, кроме платежей конкретного счёта, должны возвращать
 целое неотрицательное `pagination.total`; у списка платежей оно необязательно.
+Число JSON вроде 1.0 нормализуется в int только при целом неотрицательном
+значении не выше 2⁵³−1; bool, дроби и некорректные типы отклоняются.
 При обходе от начала конечная страница, чей total больше числа наблюдённых
 записей, считается противоречивой (при продолжении с известного курсора
 total может охватывать всю историю). Неверные записи/формат, повтор
@@ -100,7 +108,9 @@ total может охватывать всю историю). Неверные �
 **EN.** Only explicit `pagination.next: null` denotes the provider's end of
 the traversal. An empty page with a new cursor does not end it. All list
 methods except invoice payments require a nonnegative integer
-`pagination.total`; that field is optional for invoice payments.
+`pagination.total`; that field is optional for invoice payments. Integral
+JSON floats such as 1.0 are normalized to int only within the nonnegative
+safe integer range (up to 2⁵³−1); booleans, fractions and invalid types fail.
 A terminal page's total greater than the number of records observed from
 the beginning is treated as inconsistent (a resumed traversal may see
 only part of the full total). Invalid records/shape, repeated cursors and

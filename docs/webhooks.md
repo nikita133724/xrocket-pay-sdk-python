@@ -2,13 +2,14 @@
 
 [Русский](#русский) · [English](#english) · [Shared examples / Примеры](#examples)
 
-This guide covers the independent Python SDK for [Current xRocket Pay API](https://docs.xrocket.exchange/api/pay/webhooks), not the deprecated Legacy API. Install the published [xrocket-pay-sdk 0.4.0](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) on Python 3.11+.
+This guide covers the independent Python SDK for [Current xRocket Pay API](https://docs.xrocket.exchange/api/pay/webhooks), not the deprecated Legacy API. Install the published [xrocket-pay-sdk 0.4.1](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) on Python 3.11+.
 
 ## Русский
 
 ### 1. Приём и проверка
 
-- В настройках приложения xRocket выберите Current API и задайте конечный HTTPS callback URL. Не используйте редиректы и не принимайте вместо POST произвольный GET. При отдельных callback операции адрес может отличаться от общего адреса приложения.
+- В настройках приложения xRocket выберите Current API и задайте конечный HTTPS callback URL. Не используйте редиректы и не принимайте вместо POST произвольный GET.
+- У события ровно один адрес назначения: при постановке события в очередь xRocket выбирает непустой `callback.callbackUrl` ресурса (если он был задан при создании), иначе общий webhook URL приложения. Персональный callback поддерживают инвойсы, чеки, трансферы, выводы; у массового трансфера он задаётся отдельно каждому элементу. У swap индивидуального callback нет: работает только общий URL приложения. Пустая строка callbackUrl не отключает общий URL. Если подходящий URL не задан, событие не ставится в очередь и не доставляется. Изменение общего URL не перенаправляет уже поставленные в очередь события и их повторы.
 - Используйте **секрет webhook своего приложения**, не Bearer-токен REST API. Выбирайте приложение и секрет по доверенной серверной конфигурации, не по телу входящего запроса.
 - Ограничьте размер входящего HTTP-тела при чтении потока (SDK по умолчанию проверяет размер уже полученных байтов: 1 МиБ). Передайте исходное тело точно как пришло; повторная сериализация JSON изменяет подписываемые байты.
 - Проверяются `Signature`, `Signature-Version` и `Signature-Timestamp`. Поддерживается v1, HMAC-SHA256. Окно свежести подписанного timestamp по умолчанию 300 000 мс, не путайте его с временем события `timestamp`. Часы сервера должны быть синхронизированы.
@@ -17,11 +18,11 @@ This guide covers the independent Python SDK for [Current xRocket Pay API](https
 
 ### 2. Сохранение и повторная доставка
 
-xRocket ожидает ответ 10 секунд. Проверьте подпись, сохраните событие в надёжном хранилище (или очередь с подтверждённой записью), **только потом** ответьте 200. Не отправляйте средства и не выполняйте медленную бизнес-логику внутри HTTP-обработчика. При ошибке хранилища не подтверждайте доставку.
+xRocket ожидает ответ 10 секунд. При невалидной подписи верните HTTP 401 без обработки события. Проверьте подпись, сохраните событие в надёжном хранилище (или очередь с подтверждённой записью), **только потом** ответьте HTTP 200. Провайдер считает любой 2xx успешной доставкой (включая 204), поэтому не возвращайте 2xx до надёжного сохранения. Не отправляйте средства и не выполняйте медленную бизнес-логику внутри HTTP-обработчика. При ошибке хранилища не подтверждайте доставку.
 
 Дедупликация выполняется приложением, уникальный ключ — (идентификатор приложения, `delivery_id`). Повтор уже надёжно сохранённого события можно принять без повторного исполнения. Если нужна оригинальная информация для дальнейшей обработки, сохраните проверенный конверт или нужные поля в защищённом хранилище, ограничьте срок хранения. Не записывайте тела запросов и подписи в отладочный лог. SDK не предоставляет БД, сервер, отправку сообщений, автоматический ACK, обработку очереди или расписание.
 
-После 84 неудачных попыток (около 3 суток с учётом задержек) xRocket может остановить доставку всех событий приложения. Исправьте причину и возобновите доставку из уведомления или настроек Pay API. xRocket повторно поставит в очередь неудачные события, **созданные** за последние 48 часов, включая возможный всплеск доставок. Старые события восстановите из REST API самостоятельно. Доставка может быть не по порядку, и истечение инвойса само по себе не отправляет webhook.
+После 84 неудачных попыток доставки одного события (около 3 суток с учётом задержек) оно окончательно помечается неудачным, и xRocket останавливает доставку всему приложению: новые и уже стоящие в очереди события сразу отклоняются. Исправьте причину и включите доставку из уведомления или настроек Pay API. При этом неудачные события, **созданные** в пределах предыдущих 48 часов (не события, чья последняя попытка была в этот период), снова ставятся в очередь со сбросом счётчика попыток; возможен всплеск доставок. Восстановите более старые события, в том числе исходное исчерпавшее попытки событие, через REST и собственные записи. Доставка может быть не по порядку, и истечение инвойса само по себе не отправляет webhook.
 
 ### 3. Метаданные
 
@@ -44,7 +45,8 @@ xRocket ожидает ответ 10 секунд. Проверьте подпи
 
 ### 1. Receive and authenticate
 
-- Configure your own xRocket app for Current Pay and configure a final HTTPS callback endpoint, without redirects or GET substitutes for POST. A per-operation callback URL may override the app-level one.
+- Configure your own xRocket app for Current Pay and configure a final HTTPS callback endpoint, without redirects or GET substitutes for POST.
+- Each event has one destination, selected at enqueue time: a nonempty resource-level `callback.callbackUrl` supplied at creation takes priority; otherwise xRocket uses the application-level webhook URL. Individual callbacks apply to invoices, cheques, payouts and withdrawals, with separate callbacks per mass-payout entry. Swaps have no resource callback and use only the app-level URL. An empty callbackUrl falls back to the app URL. With no applicable URL, the event is not enqueued or delivered. Changing the application-level URL does not reroute previously queued events or their retries.
 - Use that application's **dedicated webhook secret**, not its REST Bearer token. Select the app and secret from trusted local endpoint configuration, never the incoming JSON.
 - Limit HTTP body size while reading the stream. The SDK's default 1 MiB check applies only to the bytes handed to it. Verify the exact raw bytes received; parsing and re-serializing JSON changes the signed input.
 - The verifier uses the `Signature`, `Signature-Version`, and `Signature-Timestamp` headers, supporting only the documented v1 HMAC-SHA256 scheme. Default timestamp tolerance is 300,000 ms and applies to the authenticated header, not the event creation timestamp. Keep the receiver's clock synchronized.
@@ -53,11 +55,11 @@ xRocket ожидает ответ 10 секунд. Проверьте подпи
 
 ### 2. Persistence and delivery recovery
 
-xRocket allows 10 seconds for a delivery response. Authenticate the request, commit the event to your durable store or queue, then return HTTP 200. Do not send funds or execute slow business logic in the receiving HTTP handler. Never acknowledge a failed persistence attempt.
+xRocket allows 10 seconds for a delivery response. Reject an invalid signature with HTTP 401 before processing the event. Authenticate the request, commit the event to your durable store or queue, then return HTTP 200. Any 2xx (including 204) counts as successful delivery, so do not return 2xx before the durable commit. Do not send funds or execute slow business logic in the receiving HTTP handler. Never acknowledge a failed persistence attempt.
 
 Your application must deduplicate on (app ID, `delivery_id`) with a durable uniqueness constraint. A previously committed duplicate can be acknowledged without new side effects. Keep the verified envelope or required fields in protected storage when needed for later processing, subject to retention and access limits. Avoid logging webhook bodies and signature headers. The SDK supplies no server, DB, ACK handling, background worker, notifications or scheduler.
 
-After 84 unsuccessful attempts (approximately three days of retries), permanent failure can pause delivery for the entire app. Fix the issue and resume in the xRocket failure notification or Pay app settings. Only failed events **created** during the previous 48 hours are requeued, so expect a burst. Recover older periods using authenticated REST reads and your own persisted orders. Events may arrive out of order. Invoice expiry does not itself produce a webhook.
+After 84 unsuccessful attempts for one event (approximately three days of retries), it becomes permanently failed and xRocket pauses delivery for the entire application: subsequent events, including queued ones, are immediately rejected. Fix the issue and resume in the xRocket failure notification or Pay app settings. Failed events **created** during the preceding 48 hours (not events whose last attempt fell in that period) are requeued with reset attempt counters, so expect a burst. Recover older events, including the original exhausted event, using authenticated REST reads and your own persisted orders. Events may arrive out of order. Invoice expiry does not itself produce a webhook.
 
 ### 3. Metadata
 
@@ -167,7 +169,7 @@ def accept(app_key, raw_body, header_pairs, verification_key, inbox):
     try:
         meta = verify_webhook_event(raw_body, header_pairs, verification_key)
     except WebhookVerificationError:
-        return 400
+        return 401
     # Application adapter contract / Контракт вашего адаптера:
     # atomic insert-if-absent; commit, unique(app_key, delivery_id).
     # Persist exact authenticated bytes only if needed for later processing.

@@ -19,13 +19,12 @@ import math
 import re
 from threading import Lock
 from time import monotonic
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from .errors import XRocketError
 from .types import InvoiceCreateRequestDto
 
-if TYPE_CHECKING:
-    from . import AsyncXRocketPay, XRocketPay
+from . import AsyncXRocketPay, XRocketPay
 
 __all__ = ["AsyncFiatPricer", "FiatPricer", "FiatQuote", "RateUnavailable", "calculate_fiat_quote",
            "FeeQuote", "FeeMode", "FeeUnavailable", "calculate_fee_quote"]

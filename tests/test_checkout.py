@@ -127,10 +127,16 @@ def test_fee_quote_terms_preserve_exact_disclosed_gross():
         terms(amount=q,asset="BTC")
 
 
-@pytest.mark.parametrize("row",[invoice(priceAmount="0.2"),invoice(priceCurrency="BTC"),
-    invoice(status="paid"),invoice(minPayment="0.01"),invoice(payCurrencies=["USDT","BTC"]),
-    invoice(clientInvoiceId="wrong"),invoice(expiresAt="2026-12-25T11:00:00Z")])
-def test_invalid_invoice_never_creates_address(row):
+@pytest.mark.parametrize("row, stage", [
+    (invoice(priceAmount="0.2"), "invoice_create"),
+    (invoice(priceCurrency="BTC"), "invoice_create"),
+    (invoice(status="paid"), "invoice_validate"),
+    (invoice(minPayment="0.01"), "invoice_create"),
+    (invoice(payCurrencies=["USDT", "BTC"]), "invoice_create"),
+    (invoice(clientInvoiceId="wrong"), "invoice_create"),
+    (invoice(expiresAt="2026-12-25T11:00:00Z"), "invoice_validate"),
+])
+def test_invalid_invoice_never_creates_address(row, stage):
     seen=[]
     def handler(req):
         seen.append(req.url.path)
@@ -139,13 +145,20 @@ def test_invalid_invoice_never_creates_address(row):
         with pytest.raises(CheckoutError) as err:
             create_checkout(c,terms(),now=lambda:NOW)
     assert seen==["/api/v1/currencies","/api/v1/invoices"]
-    assert err.value.invoice_id=="invoice-test-42" and err.value.stage=="invoice_validate"
+    # Transport rejects a malformed write receipt before the helper receives its ID.
+    assert err.value.stage == stage and err.value.ambiguous
+    assert err.value.invoice_id == (None if stage == "invoice_create" else "invoice-test-42")
 
 
-@pytest.mark.parametrize("row",[address(minAmount="0.11"),address(payNetwork="TON"),
-    address(payCurrency="BTC"),address(expiresAt="2026-12-25T11:00:00Z"),
-    address(address="https://malicious.test/path"),address(minAmount="NaN")])
-def test_address_validation_does_not_reprice_or_retry(row):
+@pytest.mark.parametrize("row, stage", [
+    (address(minAmount="0.11"), "address_validate"),
+    (address(payNetwork="TON"), "address_create"),
+    (address(payCurrency="BTC"), "address_validate"),
+    (address(expiresAt="2026-12-25T11:00:00Z"), "address_validate"),
+    (address(address="https://malicious.test/path"), "address_validate"),
+    (address(minAmount="NaN"), "address_create"),
+])
+def test_address_validation_does_not_reprice_or_retry(row, stage):
     seen=[]
     def handler(req):
         seen.append(req.url.path)
@@ -154,7 +167,8 @@ def test_address_validation_does_not_reprice_or_retry(row):
         with pytest.raises(CheckoutError) as err:
             create_checkout(c,terms(),now=lambda:NOW)
     assert seen==["/api/v1/currencies","/api/v1/invoices","/api/v1/invoices/payments/address"]
-    assert err.value.invoice_id=="invoice-test-42" and err.value.stage=="address_validate"
+    # Regardless of which layer detects invalid receipt, no replay/repricing.
+    assert err.value.invoice_id == "invoice-test-42" and err.value.stage == stage and err.value.ambiguous
 
 
 def test_api_address_failure_preserves_created_id_without_retries():
@@ -702,3 +716,231 @@ def test_metadata_optional_and_mapping_snapshot():
     # No **options escape hatch that could replace fixed fields.
     with pytest.raises(TypeError):
         t.invoice_body(priceAmount="999")
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_create_and_verify_optional_pay_currencies_and_lifetime_echo(is_async):
+    row = invoice()
+    del row["payCurrencies"]
+    # Optional expiresIn omitted by provider; actual invoice fields are enough.
+    def handler(req):
+        return fake(req, invoice=row)
+    if is_async:
+        async def run():
+            async with AsyncXRocketPay("fixture", transport=httpx.MockTransport(handler)) as cli:
+                return await async_create_checkout(cli, terms(), now=lambda: NOW)
+        ch = asyncio.run(run())
+    else:
+        with XRocketPay("fixture", transport=httpx.MockTransport(handler)) as cli:
+            ch = create_checkout(cli, terms(), now=lambda: NOW)
+    row["status"] = "paid"
+    assert verify_checkout_payment(ch, row, page(payment()), queried_invoice_id=ch.invoice_id).verified
+    row["expiresIn"] = ch.terms.expires_in_ms
+    assert verify_checkout_payment(ch, row, page(payment()), queried_invoice_id=ch.invoice_id).verified
+    for value in (None, [], ["BTC"], ["USDT", "BTC"]):
+        row["payCurrencies"] = value
+        assert not verify_checkout_payment(ch, row, page(payment()), queried_invoice_id=ch.invoice_id).verified
+
+
+@pytest.mark.parametrize("value", [0, 3600001, True, None, "3600000", 1.5])
+def test_mismatching_echoed_lifetime_stops_address_and_verification(value):
+    ch = fixture_checkout()
+    calls = []
+    def handler(req):
+        calls.append(req.url.path)
+        return fake(req, invoice=invoice(expiresIn=value))
+    with XRocketPay("fixture", transport=httpx.MockTransport(handler)) as cli:
+        with pytest.raises(CheckoutError) as err:
+            create_checkout(cli, terms(), now=lambda: NOW)
+    assert err.value.stage == "invoice_validate" and err.value.invoice_id == ch.invoice_id
+    assert calls == ["/api/v1/currencies", "/api/v1/invoices"]
+    assert not verify_checkout_payment(ch, invoice("paid", expiresIn=value), page(payment()),
+                                       queried_invoice_id=ch.invoice_id).verified
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("created", [None, "2026-12-25T12:05:00Z", "2026-12-25T11:50:00Z"])
+def test_new_checkout_caps_later_deadline_at_agreed_lifetime_and_local_start(is_async, created):
+    row = invoice(expiresAt="2026-12-25T16:00:00Z", expiresIn=3600000)
+    if created is None:
+        del row["createdAt"]
+    else:
+        row["createdAt"] = created
+    addr = address(expiresAt="2026-12-25T17:00:00Z")
+    def handler(req):
+        return fake(req, invoice=row, address=addr)
+    if is_async:
+        async def run():
+            async with AsyncXRocketPay("fixture", transport=httpx.MockTransport(handler)) as cli:
+                return await async_create_checkout(cli, terms(), now=lambda: NOW)
+        ch = asyncio.run(run())
+    else:
+        with XRocketPay("fixture", transport=httpx.MockTransport(handler)) as cli:
+            ch = create_checkout(cli, terms(), now=lambda: NOW)
+    expected = "2026-12-25T12:50:00+00:00" if created == "2026-12-25T11:50:00Z" else "2026-12-25T13:00:00+00:00"
+    assert ch.invoice_expires_at.isoformat() == expected
+    assert ch.expires_at.isoformat() == expected
+    assert ch.public_details(now=NOW)["expires_at"] == expected
+
+
+def test_checkpoint_async_function_callable_and_partial_rejected_before_io():
+    from functools import partial
+    async def bad(_):
+        pytest.fail("async checkpoint must not run")
+    class AsyncCallable:
+        async def __call__(self, _):
+            pytest.fail("async checkpoint must not run")
+    def never(req):
+        pytest.fail("async checkpoint must be rejected before all requests")
+    with XRocketPay("fixture", transport=httpx.MockTransport(never)) as cli:
+        for checkpoint in (bad, AsyncCallable(), partial(bad)):
+            with pytest.raises(TypeError, match="synchronous checkpoint"):
+                create_checkout(cli, terms(), now=lambda: NOW, on_invoice_created=checkpoint)
+
+
+@pytest.mark.parametrize("kind", ["coroutine", "awaitable", "asyncgen"])
+def test_hidden_awaitable_checkpoint_stops_before_address_and_never_awaits(kind):
+    calls, returned = [], []
+    def handler(req):
+        calls.append(req.url.path)
+        return fake(req)
+    async def hidden():
+        pytest.fail("hidden coroutine must not run")
+    async def gen():
+        pytest.fail("hidden async generator must not run")
+        yield
+    class Awaitable:
+        def __await__(self):
+            pytest.fail("hidden awaitable must not run")
+            yield
+    def checkpoint(info):
+        assert info.invoice_id == "invoice-test-42"
+        value = {"coroutine": hidden, "asyncgen": gen, "awaitable": Awaitable}[kind]()
+        returned.append(value)
+        return value
+    with XRocketPay("fixture", transport=httpx.MockTransport(handler)) as cli:
+        with pytest.raises(CheckoutError) as err:
+            create_checkout(cli, terms(), now=lambda: NOW, on_invoice_created=checkpoint)
+    assert err.value.reason == "checkpoint_must_be_sync" and err.value.stage == "checkpoint"
+    assert err.value.invoice_id == "invoice-test-42"
+    assert calls == ["/api/v1/currencies", "/api/v1/invoices"]
+    if kind == "coroutine":
+        assert returned[0].cr_frame is None  # closed before any execution
+
+
+def test_async_create_cancellation_note_has_stage_not_order_or_invoice_ids():
+    async def run():
+        entered = asyncio.Event()
+        async def handler(req):
+            if req.url.path.endswith("/address"):
+                entered.set()
+                await asyncio.Future()
+            return fake(req)
+        async with AsyncXRocketPay("fixture", transport=httpx.MockTransport(handler)) as cli:
+            task = asyncio.create_task(async_create_checkout(cli, terms(), now=lambda: NOW))
+            await asyncio.wait_for(entered.wait(), 2)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError) as err:
+                await task
+            note = " ".join(err.value.__notes__)
+            assert "address_create" in note and "durable checkpoint" in note
+            assert "order-571" not in note and "invoice-test-42" not in note
+    asyncio.run(run())
+
+
+def _network_payment(network, hashes):
+    txs = []
+    for i, digest in enumerate(hashes):
+        txs.append(dict(id=f"txid-{i}", type="blockchain", status="confirmed",
+                        payAmount="0.05", payCurrency="USDT", finalizedAt=NOW.isoformat(),
+                        tx=dict(network=network, txHash=digest, amount="0.05", currency="USDT",
+                                status="confirmed")))
+    return payment(transactions=txs)
+
+
+@pytest.mark.parametrize("network", ["ETH", "BSC"])
+@pytest.mark.parametrize("variant", ["0X" + "aB" * 32, "ab" * 32])
+def test_evm_case_and_prefix_variants_of_same_hash_not_counted_twice(network, variant):
+    from dataclasses import replace
+    ch = fixture_checkout()
+    ch = replace(ch, terms=replace(ch.terms, network=network))
+    p = _network_payment(network, ["0x" + "AB" * 32, variant])
+    assert not verify_checkout_payment(ch, invoice("paid"), page(p), queried_invoice_id=ch.invoice_id).verified
+    valid = _network_payment(network, ["0x" + "AB" * 32, "0x" + "CD" * 32])
+    assert verify_checkout_payment(ch, invoice("paid"), page(valid), queried_invoice_id=ch.invoice_id).verified
+
+
+def test_non_evm_hash_preserves_case_sensitive_encoding():
+    from dataclasses import replace
+    ch = fixture_checkout()
+    ch = replace(ch, terms=replace(ch.terms, network="TON"))
+    p = _network_payment("TON", ["ABcd12", "abCD12"])
+    assert verify_checkout_payment(ch, invoice("paid"), page(p), queried_invoice_id=ch.invoice_id).verified
+
+
+@pytest.mark.parametrize("value", [None, "", "invalid", "2026-12-25T12:00:00", 123])
+def test_blockchain_explicit_invalid_finalization_rejected_but_omitted_allowed(value):
+    ch = fixture_checkout()
+    p = payment()
+    assert verify_checkout_payment(ch, invoice("paid"), page(p), queried_invoice_id=ch.invoice_id).verified
+    p["transactions"][0]["finalizedAt"] = value
+    assert not verify_checkout_payment(ch, invoice("paid"), page(p), queried_invoice_id=ch.invoice_id).verified
+    p["transactions"][0]["finalizedAt"] = NOW.isoformat()
+    assert verify_checkout_payment(ch, invoice("paid"), page(p), queried_invoice_id=ch.invoice_id).verified
+
+
+def test_payment_evidence_budget_handles_opaque_private_data_in_pure_verifiers():
+    ch = fixture_checkout()
+    for internal in (False, True):
+        p = _internal_payment() if internal else payment()
+        p["opaque"] = {"private": "fixture-" * 3000}
+        if internal:
+            result = verify_internal_payment(ch.terms, ch.invoice_id, invoice("paid"), page(p),
+                                             queried_invoice_id=ch.invoice_id, max_evidence_bytes=4096)
+        else:
+            result = verify_checkout_payment(ch, invoice("paid"), page(p), queried_invoice_id=ch.invoice_id,
+                                             max_evidence_bytes=4096)
+        assert not result.verified and result.reason == "payment_evidence_limit"
+        assert result.gross_paid is None and "fixture-" not in repr(result)
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("internal", [False, True])
+def test_aggregate_payment_budget_stops_between_pages_without_more_reads(is_async, internal):
+    ch = fixture_checkout()
+    calls = []
+    first = _zero_attempt(opaque="x" * 1600)
+    second = _internal_payment(opaque="y" * 1600) if internal else payment(opaque="y" * 1600)
+    def handler(req):
+        if req.url.path == "/api/v1/invoice":
+            return httpx.Response(200, json=invoice("paid"))
+        assert req.method == "GET" and req.url.params["invoiceId"] == ch.invoice_id
+        cursor = req.url.params.get("cursor")
+        calls.append(cursor)
+        if cursor is None:
+            return httpx.Response(200, json=page(first, next_="page2"))
+        if cursor == "page2":
+            return httpx.Response(200, json=page(second, next_="page3"))
+        pytest.fail("aggregate limit must stop before reading page3")
+    kw = dict(transport=httpx.MockTransport(handler))
+    if is_async:
+        async def run():
+            async with AsyncXRocketPay("fixture", **kw) as cli:
+                return (await async_check_internal_payment(cli, ch.terms, ch.invoice_id,
+                         environment=ch.environment, max_evidence_bytes=14000) if internal else
+                        await async_check_checkout(cli, ch, max_evidence_bytes=14000))
+        result = asyncio.run(run())
+    else:
+        with XRocketPay("fixture", **kw) as cli:
+            result = (check_internal_payment(cli, ch.terms, ch.invoice_id,
+                       environment=ch.environment, max_evidence_bytes=14000) if internal else
+                      check_checkout(cli, ch, max_evidence_bytes=14000))
+    assert calls == [None, "page2"]
+    assert not result.verified and result.reason == "payment_evidence_limit" and result.gross_paid is None
+
+
+@pytest.mark.parametrize("invalid", [0, -1, True, 1.5, 16 * 1024 * 1024 + 1])
+def test_invalid_checkout_budget_rejected_before_read(invalid):
+    ch = fixture_checkout()
+    with XRocketPay("fixture", transport=httpx.MockTransport(lambda req: pytest.fail("no request"))) as cli:
+        with pytest.raises(ValueError):
+            check_checkout(cli, ch, max_evidence_bytes=invalid)

@@ -33,6 +33,8 @@ class SyncTests(unittest.TestCase):
         def handler(request):
             seen.append(request)
             payload = [] if request.url.path == "/api/v1/rates" else {"future_field": "kept"}
+            if request.url.path == PRIVATE:
+                payload["balances"] = []
             return httpx.Response(200, json=payload)
 
         with SyncTransport(TOKEN, transport=httpx.MockTransport(handler)) as client:
@@ -73,7 +75,8 @@ class SyncTests(unittest.TestCase):
                         client._request("GET", path)
 
     def test_decoder_preserves_amount_strings_and_unknown_fields(self):
-        response = {"amount": "0.000000000000012345678901", "future": {"enabled": True}}
+        response = {"balances": [{"asset": "TRX", "available": "0.000000000000012345678901"}],
+                    "future": {"enabled": True}}
         def handler(_request):
             return httpx.Response(200, json=response)
         with SyncTransport(TOKEN, transport=httpx.MockTransport(handler)) as client:
@@ -82,33 +85,38 @@ class SyncTests(unittest.TestCase):
     def test_decimal_and_nested_json_query(self):
         def handler(request):
             self.assertEqual(json.loads(request.content), {
-                "asset": "TON", "amount": "0.00000000000000000001",
+                "priceCurrency": "TON", "priceAmount": "0.00000000000000000001",
                 "entries": [{"amount": "12.3400", "client": "id"}]})
             self.assertEqual(request.url.params.get_list("asset"), ["TON", "USDT"])
             self.assertEqual(request.url.params["amount"], "1.20")
-            return httpx.Response(201, json={"id": "test", "status": "active"})
+            return httpx.Response(201, json={ "id": "test", "status": "active",
+                "priceCurrency": "TON", "priceAmount": "0.00000000000000000001"})
         with SyncTransport(TOKEN, transport=httpx.MockTransport(handler)) as client:
             self.assertEqual(client._request("POST", "/api/v1/invoices",
                 params={"asset": ["TON", "USDT"], "amount": Decimal("1.20")},
-                json={"asset": "TON", "amount": Decimal("1E-20"),
-                      "entries": [{"amount": Decimal("12.3400"), "client": "id"}]}), {"id": "test", "status": "active"})
+                json={"priceCurrency": "TON", "priceAmount": Decimal("1E-20"),
+                      "entries": [{"amount": Decimal("12.3400"), "client": "id"}]}),
+                {"id": "test", "status": "active", "priceCurrency": "TON",
+                 "priceAmount": "0.00000000000000000001"})
 
     def test_finite_float_metadata_and_query_pass(self):
         def handler(request):
             self.assertEqual(json.loads(request.content), {
                 "data": {"measurement": 0.1, "values": [1.5, 2.25]},
                 "callback": {"payload": {"score": 0.75}},
-                "priceAmount": "12.30"})
+                "priceCurrency": "TON", "priceAmount": "12.30"})
             self.assertEqual(request.url.params["measurement"], "1.5")
-            return httpx.Response(200, json={"id": "test", "status": "active", "ok": True})
+            return httpx.Response(200, json={"id": "test", "status": "active", "ok": True,
+                                              "priceCurrency": "TON", "priceAmount": "12.30"})
 
         with SyncTransport(TOKEN, transport=httpx.MockTransport(handler)) as client:
             result = client._request("POST", "/api/v1/invoices", 
                 params={"measurement": 1.5}, json={
                     "data": {"measurement": 0.1, "values": [1.5, 2.25]},
                     "callback": {"payload": {"score": 0.75}},
-                    "priceAmount": Decimal("12.30")})
-        self.assertEqual(result, {"id": "test", "status": "active", "ok": True})
+                    "priceCurrency": "TON", "priceAmount": Decimal("12.30")})
+        self.assertEqual(result, {"id": "test", "status": "active", "ok": True,
+                                  "priceCurrency": "TON", "priceAmount": "12.30"})
 
     def test_nonfinite_input_rejected_before_io(self):
         def forbidden(_request):
@@ -173,9 +181,9 @@ class SyncTests(unittest.TestCase):
     @patch("xrocket_pay._transport.time.sleep")
     def test_read_retry_respects_retry_after_and_transient_failures(self, sleep):
         responses = iter([httpx.Response(429, headers={"Retry-After": "2"}),
-                          httpx.Response(503), httpx.Response(200, json={"ok": True})])
+                          httpx.Response(503), httpx.Response(200, json={"ok": True, "balances": []})])
         with SyncTransport(TOKEN, transport=httpx.MockTransport(lambda _: next(responses))) as client:
-            self.assertEqual(client._request("GET", PRIVATE), {"ok": True})
+            self.assertEqual(client._request("GET", PRIVATE), {"ok": True, "balances": []})
         self.assertEqual(sleep.call_count, 2)
         self.assertGreaterEqual(sleep.call_args_list[0].args[0], 2)
 
@@ -199,9 +207,9 @@ class SyncTests(unittest.TestCase):
             seen.append(request)
             if len(seen) == 1:
                 raise httpx.ReadTimeout("fake " + TOKEN, request=request)
-            return httpx.Response(200, json={"ok": True})
+            return httpx.Response(200, json={"ok": True, "balances": []})
         with SyncTransport(TOKEN, transport=httpx.MockTransport(handler)) as client:
-            self.assertEqual(client._request("GET", PRIVATE), {"ok": True})
+            self.assertEqual(client._request("GET", PRIVATE), {"ok": True, "balances": []})
         self.assertEqual(len(seen), 2)
         self.assertEqual(sleep.call_count, 1)
 
@@ -469,25 +477,25 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
             seen.append(request)
             payload = {"amount": "1.23", "future": 42}
             if request.method == "POST":
-                payload.update(id="test", status="active")
+                payload.update(id="test", status="active", priceCurrency="TON", priceAmount="3.140")
             return httpx.Response(200, json=payload)
         async with AsyncTransport(TOKEN, transport=httpx.MockTransport(handler)) as client:
             self.assertEqual(await client._request("GET", PUBLIC, auth=False), {"amount": "1.23", "future": 42})
-            await client._request("POST", "/api/v1/invoices", json={"amount": Decimal("3.140")})
+            await client._request("POST", "/api/v1/invoices", json={"priceCurrency": "TON", "priceAmount": Decimal("3.140")})
         self.assertIsNone(seen[0].headers.get("authorization"))
         self.assertEqual(seen[1].headers.get("authorization"), "Bearer " + TOKEN)
-        self.assertEqual(json.loads(seen[1].content), {"amount": "3.140"})
+        self.assertEqual(json.loads(seen[1].content), {"priceCurrency": "TON", "priceAmount": "3.140"})
         self.assertEqual(seen[1].url.host, TESTNET)
 
     @patch("xrocket_pay._transport.asyncio.sleep", new_callable=unittest.mock.AsyncMock)
     async def test_async_read_retry_and_write_nonretry(self, sleep):
         responses = iter([httpx.Response(429, headers={"Retry-After": "3"}),
-                          httpx.Response(200, json={"ok": True}),
+                          httpx.Response(200, json={"ok": True, "balances": []}),
                           httpx.Response(503)])
         async def handler(_request):
             return next(responses)
         async with AsyncTransport(TOKEN, transport=httpx.MockTransport(handler)) as client:
-            self.assertEqual(await client._request("GET", PRIVATE), {"ok": True})
+            self.assertEqual(await client._request("GET", PRIVATE), {"ok": True, "balances": []})
             with self.assertRaises(APIError):
                 await client._request("POST", "/api/v1/payouts")
         self.assertEqual(sleep.await_count, 1)

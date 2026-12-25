@@ -1,13 +1,13 @@
 # Local CLI reference / Локальная справка
 
-xRocket Pay SDK **0.4.0** includes a local reference for its 42 REST operations and public helpers. It is not a payment shell: it does not instantiate clients, load credentials, read `.env` files, call the network, open links or execute a listed method.
+xRocket Pay SDK **0.4.1** includes a local reference for its 42 REST operations and public helpers. It is not a payment shell: it does not instantiate clients, load credentials, read `.env` files, call the network, open links or execute a listed method.
 
-В xRocket Pay SDK **0.4.0** есть локальная справка по 42 REST-операциям и публичным помощникам. Это не платёжная консоль: CLI не создаёт клиент, не загружает ключи и `.env`, не выполняет запросы в сеть, не открывает ссылки и не запускает указанный метод.
+В xRocket Pay SDK **0.4.1** есть локальная справка по 42 REST-операциям и публичным помощникам. Это не платёжная консоль: CLI не создаёт клиент, не загружает ключи и `.env`, не выполняет запросы в сеть, не открывает ссылки и не запускает указанный метод.
 
 ## Getting started / Начало работы
 
 ```bash
-pip install xrocket-pay-sdk==0.4.0
+pip install xrocket-pay-sdk==0.4.1
 xrocket-pay --version
 xrocket-pay --help
 python -m xrocket_pay --help
@@ -73,7 +73,7 @@ xrocket-pay describe list_invoice_payments --json > invoice-payments-reference.j
 ### Metadata / Метаданные
 
 - `manifest_format_version`: JSON format version, currently `1`. / Версия формата JSON, сейчас `1`.
-- `sdk_version`: installed SDK version, `0.4.0` for this release. / Версия установленного SDK; у этой версии `0.4.0`.
+- `sdk_version`: installed SDK version, `0.4.1` for this release. / Версия установленного SDK; у этой версии `0.4.1`.
 - `version`: Pay API version in the full manifest, `1.0.0`; not the SDK version. / Версия Pay API в полном манифесте, `1.0.0`, а не версия SDK.
 - `default_environment`: default client environment, `testnet`. CLI does not read the user's actual settings. / Окружение клиента по умолчанию, `testnet`; настройки приложения CLI не читает.
 - `offline_reference`: always `true` for this reference. / Всегда `true` для этой справки.

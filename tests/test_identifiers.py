@@ -18,6 +18,8 @@ def make(reference="order-1", **changes):
 
 def test_deterministic_and_opaque():
     assert make() == make()
+    # Version 1 format is durable; any accidental algorithm change breaks this vector.
+    assert make() == "checkout-iv-wbjqgfxgavky4edurfku3cjfxlw2stw7"
     assert re.fullmatch(r"checkout-iv-[a-z2-7]{32}", make())
     assert "order-1" not in make()
     assert "merchant.app" not in make()

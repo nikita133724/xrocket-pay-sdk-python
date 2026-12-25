@@ -42,16 +42,22 @@ def show_preview(q):
 `get_balances()`. Выбранная сеть сверяется с текущим каталогом актива и
 передаётся без изменения. Суммы задаются точными десятичными строками, целыми
 числами или `Decimal`; float не принимаются. Сумма не округляется и не
-обрезается до точности API: превышение точности делает расчёт неготовым.
-В теле запроса разрешено убрать только незначащие нули.
+обрезается до допустимой точности: применяется минимум между текущей
+квотой precision и 9 дробными знаками: схема ответа вывода описывает
+усечение после девяти знаков, которое SDK предотвращает. Превышение
+делает расчёт неготовым, даже если квота сообщает больше 9. Убираются
+только незначащие нули, например 0.010000001000 → 0.010000001.
 
 **EN.** The sync and async helpers use read-only calls:
 `list_currencies(kind="crypto")`, `get_withdrawal_quotas(network=..., asset=...)`
 and `get_balances()`. An explicitly selected network is checked against the
 provider's currency catalogue and passed unchanged. Use decimal strings,
 integers or Decimal, not binary floats. The requested amount is not rounded
-or truncated to the API's precision; excessive precision yields a non-ready
-quote. Only insignificant trailing zeros may be removed from a request.
+or truncated. The effective cap is min(quota.precision, 9) fractional
+digits: the withdrawal response schema describes truncation after nine
+places, which the SDK avoids. Excessive precision yields
+a non-ready quote even if the quota advertises more than 9. Only
+insignificant trailing zeros may be removed, e.g. 0.010000001000 → 0.010000001.
 
 | Field / Поле | Русский | English |
 |---|---|---|
@@ -59,7 +65,7 @@ quote. Only insignificant trailing zeros may be removed from a request.
 | `minimum` | Минимальная сумма по активу и сети из API | Provider minimum for the asset and network |
 | `minimum_received` | Необязательный, независимо проверенный минимум получателя. Не подтверждает поддержку приёма средств | Optional independently verified recipient deposit minimum; not a guarantee of deposit support |
 | `fee`, `fee_asset` | Текущая комиссия вывода и её валюта по API | Current quoted withdrawal fee and currency |
-| `precision` | Допустимая дробная точность по API | API precision for the selected withdrawal |
+| `precision` | Эффективная точность — min(precision из квоты, 9) | Effective precision — min(quota precision, 9) |
 | `debits` | Предварительная сумма списания: сумма+комиссия в одной валюте или раздельные суммы в двух; при нулевой отдельной комиссии второй баланс не нужен | Conservative debit estimate: amount plus fee in the same asset, or separate balances if fee asset differs; a zero separate fee needs no second balance |
 | `available` (в каждой записи / per debit) | Доступный баланс, не общий с удержаниями. Неизвестный баланс равен None, а не 0 | Spendable balance, not total plus held amounts. Missing required balance is None, not zero |
 | `quoted_at` | Локальное UTC-время окончания чтения, не атомарный снимок | Local UTC completion of reads, not an atomic server snapshot |
@@ -189,6 +195,7 @@ wallet, token, or blockchain is needed. / Тесты используют усл
 и HTTPX MockTransport; реальный кошелёк, токен или блокчейн не нужны.
 
 **Sources / Источники:** [Current REST methods](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api),
+[withdrawal response precision](https://docs.xrocket.exchange/api/pay/reference/http/withdrawal-controller-get-withdrawal),
 [withdrawal events](https://docs.xrocket.exchange/api/pay/webhooks/withdrawal),
 [separate user-confirmation link](https://docs.xrocket.exchange/api/pay/reference/http/withdrawal-links-controller-create-withdrawal-link),
 [bundled endpoint manifest](../src/xrocket_pay/endpoint_manifest.json).

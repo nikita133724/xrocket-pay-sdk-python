@@ -6,14 +6,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, localcontext
 import re
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from ._transport import _valid_mass_payout
 from .identifiers import validate_client_id
 from .types import MassPayoutsCreateRequestDto, MassPayoutsPayoutRequestDto, Money
 
-if TYPE_CHECKING:
-    from . import AsyncXRocketPay, XRocketPay
+from . import AsyncXRocketPay, XRocketPay
 
 _CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", re.ASCII)
 _TARGET = re.compile(r"[1-9][0-9]{0,31}", re.ASCII)
@@ -193,6 +192,7 @@ class PayoutOutcome:
     provider_status: str | None = field(default=None, repr=False)
     provider_error_kind: str | None = field(default=None, repr=False)
     issue: PayoutIssue | None = None
+    provider_target_type: Literal["telegram_user_id", "user_id"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,8 +215,9 @@ def reconcile_mass_payouts(plan: MassPayoutPlan, response: object) -> MassPayout
     Сопоставление по устойчивому ID, не по позиции, сумме или догадке об адресате.
     """
     # Reuse actual transport contract: it checks multiplicity, amounts, asset
-    # and recipient kind. Here we insist on explicit client-ID mapping too.
-    # По успешному resolved user_id нельзя вычислить исходный Telegram ID.
+    # and recipient kind. An echoed Telegram ID must match exactly, an internal
+    # xRocket ID remains opaque, and client-ID correlation is mandatory here.
+    # Telegram ID сверяем точно, внутренний user_id не угадываем.
     if not isinstance(response, Mapping) or not _valid_mass_payout(response, plan._body()):
         return MassPayoutResult(tuple(PayoutOutcome(e.client_payout_id, "manual",
                                                    issue="inconsistent_response") for e in plan.entries))
@@ -242,11 +243,13 @@ def reconcile_mass_payouts(plan: MassPayoutPlan, response: object) -> MassPayout
                     state = "manual"
                 out = PayoutOutcome(key, state, payout_id=row["payoutId"],
                                     provider_target=row["target"], provider_status=status,
+                                    provider_target_type=row["targetType"],
                                     issue="unrecognized_status" if state == "manual" else None)
             # Description is optional. If echoed for an explicit input, compare it.
             if entry.description is not None and "description" in row and row["description"] != entry.description:
                 out = PayoutOutcome(key, "manual", payout_id=out.payout_id,
                                     provider_target=out.provider_target, provider_status=out.provider_status,
+                                    provider_target_type=out.provider_target_type,
                                     issue="description_mismatch")
             found[key] = out
     return MassPayoutResult(tuple(found.get(e.client_payout_id,

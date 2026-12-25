@@ -1,8 +1,8 @@
 # xRocket Pay SDK (unofficial) / Неофициальный SDK
 
-> Independent typed Python 3.11+ SDK v0.4.0 for xRocket Current Pay API v1.0.0, with 42 REST operations in synchronous and asynchronous clients, optional preflight, checkout and webhook helpers, and an offline reference CLI. / Независимый типизированный Python SDK версии 0.4.0 для xRocket Current Pay API v1.0.0: 42 синхронные и асинхронные REST-операции, помощники проверок, checkout, вебхуков и локальная справка CLI.
+> Independent typed Python 3.11+ SDK v0.4.1 for xRocket Current Pay API v1.0.0, with 42 REST operations in synchronous and asynchronous clients, optional preflight, checkout and webhook helpers, and an offline reference CLI. / Независимый типизированный Python SDK версии 0.4.1 для xRocket Current Pay API v1.0.0: 42 синхронные и асинхронные REST-операции, помощники проверок, checkout, вебхуков и локальная справка CLI.
 
-Published installation / Установка опубликованной версии: `pip install xrocket-pay-sdk==0.4.0` ([PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/)). Python import name / Имя импорта: `xrocket_pay`. Tagged source / Исходники релиза: [v0.4.0](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.0).
+Published installation / Установка опубликованной версии: `pip install xrocket-pay-sdk==0.4.1` ([PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/)). Python import name / Имя импорта: `xrocket_pay`. Tagged source / Исходники релиза: [v0.4.1](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1).
 
 Current Pay only; not the retired Legacy transport or separate Exchange trading API. Testnet is the default. Body fields use official JSON names, query arguments use Python snake_case, and money uses exact decimal strings or Decimal. Credentials, order state, authorization, idempotent fulfillment and financial recovery belong to the integrating application. The SDK never starts background payments or automatically retries unsafe writes.
 
@@ -14,9 +14,9 @@ Current Pay only; not the retired Legacy transport or separate Exchange trading 
 - [Client config](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/config.md): application-managed configuration and secrets / Настройки и ключи под управлением приложения.
 - [CLI reference](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/cli.md): local method/signature listing and machine-readable manifest / Локальный список методов, сигнатуры, JSON-манифест.
 - [AI integration guide](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/ai-integration.md): discover actual public symbols and choose helpers responsibly / Точные публичные символы и применение помощников.
-- [Endpoint manifest v0.4.0](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.0/src/xrocket_pay/endpoint_manifest.json): packaged REST routes, authentication and schema references / Встроенные маршруты, авторизация и схемы.
-- [Typed API methods v0.4.0](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.0/src/xrocket_pay/_api.py): sync/async Python signatures / Сигнатуры Python обоих клиентов.
-- [DTOs v0.4.0](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.0/src/xrocket_pay/types.py): request and response types / Типы запросов и ответов.
+- [Endpoint manifest v0.4.1](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.1/src/xrocket_pay/endpoint_manifest.json): packaged REST routes, authentication and schema references / Встроенные маршруты, авторизация и схемы.
+- [Typed API methods v0.4.1](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.1/src/xrocket_pay/_api.py): sync/async Python signatures / Сигнатуры Python обоих клиентов.
+- [DTOs v0.4.1](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.1/src/xrocket_pay/types.py): request and response types / Типы запросов и ответов.
 - [Official Current Pay REST API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api): provider specification and current limits / Официальная спецификация и актуальные ограничения.
 - [Official webhook signature](https://docs.xrocket.exchange/api/pay/webhooks/signature): provider authentication specification / Официальная спецификация подписи вебхуков.
 

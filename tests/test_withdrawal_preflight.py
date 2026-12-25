@@ -206,3 +206,18 @@ def test_catalogue_negative_blocks_quota_and_no_write_and_api_error_propagates()
     with XRocketPay("mock",transport=httpx.MockTransport(failure),max_read_retries=0) as api:
         with pytest.raises(APIError):
             quote_withdrawal(api, "1", asset="USDT",network="TRX")
+
+
+def test_api_request_cap_is_nine_places_even_when_quota_reports_more():
+    quota={**GR_QUOTA,"precision":18,"withdrawFee":"0"}
+    balances={"balances":[{"asset":"GRAM","available":"1"}]}
+    fine=gram(amount="0.010000001000000",quota=quota,balances=balances)
+    assert fine.precision==9 and fine.ready
+    assert fine.withdrawal_body(address="fixture",client_withdrawal_id="fixture",confirm=True)["amount"]=="0.010000001"
+    excessive=gram(amount="0.0100000001",quota=quota,balances=balances)
+    assert excessive.precision==9 and not excessive.ready
+    assert excessive.amount==D("0.0100000001") and "precision_exceeded" in excessive.issues
+    with pytest.raises(WithdrawalPreflightError):
+        excessive.withdrawal_body(address="fixture",client_withdrawal_id="fixture",confirm=True)
+    lower=gram(amount="0.01001",quota={**quota,"precision":3},balances=balances)
+    assert lower.precision==3 and "precision_exceeded" in lower.issues

@@ -21,9 +21,46 @@ def _query(**values: Any) -> dict[str, Any] | None:
 
 
 def _require_id(*values: str | None) -> None:
-    """A server or client ID is needed / Нужен ID сервера или клиента."""
-    if not any(isinstance(v, str) and v.strip() for v in values):
+    """Validate all supplied IDs; preserve server precedence when both are valid."""
+    if all(value is None for value in values):
         raise ValueError("Supply at least one resource identifier")
+    if any(value is not None and (not isinstance(value, str) or not value.strip())
+           for value in values):
+        raise ValueError("Each supplied resource identifier must be a nonblank string")
+
+
+def _query_strings(value: Sequence[str] | None, field: str) -> list[str] | None:
+    """None omits a filter; an explicit empty filter must never broaden a query."""
+    if value is None:
+        return None
+    if isinstance(value, (str, bytes, bytearray)) or not isinstance(value, Sequence):
+        raise ValueError(f"{field} must be a nonempty sequence of strings or None")
+    items = list(value)
+    if not items or any(not isinstance(item, str) or not item.strip() for item in items):
+        raise ValueError(f"{field} must contain at least one nonblank string and no invalid elements")
+    return items
+
+
+def _validate_target_pair(target_type: object, target: object, *, legacy: bool = False,
+                          optional: bool = False) -> None:
+    """Match the documented target/targetType pairing; legacy keeps its three types."""
+    if optional and target_type is None and target is None:
+        return
+    if target_type is None or target is None:
+        raise ValueError("Supply target and targetType together")
+    allowed = ("user_id", "telegram_user_id", "telegram_username") if legacy else ("telegram_user_id",)
+    if not isinstance(target_type, str) or target_type not in allowed:
+        raise ValueError("targetType must be " + " or ".join(allowed))
+    if not isinstance(target, str) or not target.strip() or len(target) > 100:
+        raise ValueError("target must be a nonblank string of at most 100 characters")
+
+
+def _validate_client_ids(payload: Mapping[str, Any]) -> None:
+    """Do not silently remove or coerce an explicitly supplied operation identifier."""
+    for field in ("clientInvoiceId", "clientChequeId", "clientPayoutId",
+                  "clientWithdrawalId", "clientOrderId"):
+        if field in payload and (not isinstance(payload[field], str) or not payload[field].strip()):
+            raise ValueError(f"{field} must be a nonblank string when supplied")
 
 
 _MONEY_FIELDS = {"amount", "amountPerUser", "priceAmount", "minPayment", "receiveAmount"}
@@ -96,7 +133,8 @@ def _validate_money_fields(payload: Mapping[str, Any]) -> None:
 
 def _body(payload: Mapping[str, Any], *, required: tuple[str, ...] = (),
           swap: bool = False, telegram_target: bool = False,
-          mass_payout: bool = False) -> dict[str, Any]:
+          mass_payout: bool = False, legacy_cheque: bool = False,
+          multi_cheque: bool = False) -> dict[str, Any]:
     """Minimal local validation; the server decides business limits / Основная валидация на сервере."""
     if not isinstance(payload, Mapping):
         raise TypeError("Request body must be a mapping")
@@ -104,10 +142,19 @@ def _body(payload: Mapping[str, Any], *, required: tuple[str, ...] = (),
     if missing:
         raise ValueError("Required request fields: " + ", ".join(missing))
     _validate_money_fields(payload)
+    _validate_client_ids(payload)
     if swap and sum(payload.get(key) is not None for key in ("amount", "receiveAmount")) != 1:
         raise ValueError("Supply exactly one of amount and receiveAmount")
-    if telegram_target and payload.get("targetType") != "telegram_user_id":
-        raise ValueError("targetType must be telegram_user_id")
+    if telegram_target:
+        _validate_target_pair(payload.get("targetType"), payload.get("target"))
+    if legacy_cheque and ("target" in payload or "targetType" in payload):
+        _validate_target_pair(payload.get("targetType"), payload.get("target"), legacy=True)
+    if multi_cheque:
+        users = payload.get("users")
+        if type(users) is not int or not 1 <= users <= 4_294_967_295:
+            raise ValueError("users must be an integer from 1 to 4294967295")
+        if Decimal(payload["amountPerUser"]).is_zero():
+            raise ValueError("amountPerUser must be positive")
     if mass_payout:
         entries = payload.get("payouts")
         if not isinstance(entries, (list, tuple)) or not 1 <= len(entries) <= 500:
@@ -118,8 +165,8 @@ def _body(payload: Mapping[str, Any], *, required: tuple[str, ...] = (),
                                                      ("target", "targetType", "amount")):
                 raise ValueError("Invalid mass payout entry")
             _validate_money_fields(entry)
-            if entry["targetType"] != "telegram_user_id":
-                raise ValueError("targetType must be telegram_user_id")
+            _validate_client_ids(entry)
+            _validate_target_pair(entry.get("targetType"), entry.get("target"))
             # An optional client ID identifies one intended payout, not a batch.
             # Необязательный ID клиента относится к одной выплате, не к пакету.
             client_id = entry.get("clientPayoutId")
@@ -161,7 +208,7 @@ def _invoice_body(payload: Mapping[str, Any]) -> dict[str, Any]:
 def _path_id(value: str) -> str:
     """Validate one canonical path segment / Проверяем безопасный ID ресурса."""
     if (not isinstance(value, str) or not _RESOURCE_SEGMENT.fullmatch(value)
-            or value in {".", ".."}):
+            or value.casefold() in {".", "..", "assets-in", "assets-out", "params"}):
         raise ValueError("Invalid resource identifier: expected a safe ASCII path segment")
     return value
 
@@ -188,7 +235,7 @@ class SyncEndpoints:
 
     def list_invoices(self, *, asset: str | None = None, fiat: str | None = None, ids: Sequence[str] | None = None, status: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.InvoiceListResponseDto:
         """GET /api/v1/invoices / Запрос Pay API."""
-        return self._request("GET", "/api/v1/invoices", params=_query(asset=asset, fiat=fiat, ids=ids, status=status, cursor=cursor, limit=limit), auth=True)
+        return self._request("GET", "/api/v1/invoices", params=_query(asset=asset, fiat=fiat, ids=_query_strings(ids, "ids"), status=status, cursor=cursor, limit=limit), auth=True)
 
     def get_invoice(self, *, invoice_id: str | None = None, client_invoice_id: str | None = None) -> dto.InvoiceDto:
         """GET /api/v1/invoice / Запрос Pay API."""
@@ -207,10 +254,11 @@ class SyncEndpoints:
 
     def create_cheque(self, body: dto.ChequeCreateRequestDto) -> dto.ChequeResponseDto:
         """POST /api/v1/cheques / Запрос Pay API. Deprecated Current API / Устаревший метод Current API. Опасные повторы исключены: используйте стабильный client ID."""
-        return self._request("POST", "/api/v1/cheques", json=_body(body, required=("asset", "amount")), auth=True)
+        return self._request("POST", "/api/v1/cheques", json=_body(body, required=("asset", "amount"), legacy_cheque=True), auth=True)
 
     def list_cheques(self, *, from_date: str | None = None, to_date: str | None = None, target_type: str | None = None, target: str | None = None, state: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.ChequeListResponseDto:
         """GET /api/v1/cheques / Запрос Pay API. Deprecated Current API / Устаревший метод Current API."""
+        _validate_target_pair(target_type, target, legacy=True, optional=True)
         return self._request("GET", "/api/v1/cheques", params=_query(fromDate=from_date, toDate=to_date, targetType=target_type, target=target, state=state, cursor=cursor, limit=limit), auth=True)
 
     def update_cheque(self, body: dto.ChequeUpdateRequestDto, *, cheque_id: str | None = None, client_cheque_id: str | None = None) -> dto.ChequeResponseDto:
@@ -234,6 +282,7 @@ class SyncEndpoints:
 
     def list_personal_cheques(self, *, from_date: str | None = None, to_date: str | None = None, target_type: str | None = None, target: str | None = None, state: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.PersonalChequeListResponseDto:
         """GET /api/v1/personal-cheques / Запрос Pay API."""
+        _validate_target_pair(target_type, target, optional=True)
         return self._request("GET", "/api/v1/personal-cheques", params=_query(fromDate=from_date, toDate=to_date, targetType=target_type, target=target, state=state, cursor=cursor, limit=limit), auth=True)
 
     def update_personal_cheque(self, body: dto.ChequeUpdateRequestDto, *, cheque_id: str | None = None, client_cheque_id: str | None = None) -> dto.PersonalChequeResponseDto:
@@ -253,7 +302,7 @@ class SyncEndpoints:
 
     def create_multi_cheque(self, body: dto.MultiChequeCreateRequestDto) -> dto.MultiChequeResponseDto:
         """POST /api/v1/multi-cheques / Запрос Pay API. Опасные повторы исключены: используйте стабильный client ID."""
-        return self._request("POST", "/api/v1/multi-cheques", json=_body(body, required=("asset", "amountPerUser", "users")), auth=True)
+        return self._request("POST", "/api/v1/multi-cheques", json=_body(body, required=("asset", "amountPerUser", "users"), multi_cheque=True), auth=True)
 
     def list_multi_cheques(self, *, from_date: str | None = None, to_date: str | None = None, state: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.MultiChequeListResponseDto:
         """GET /api/v1/multi-cheques / Запрос Pay API."""
@@ -318,7 +367,7 @@ class SyncEndpoints:
 
     def get_rates(self, *, base: str | None = None, assets: Sequence[str] | None = None) -> list[dto.RateResponseDto]:
         """GET /api/v1/rates / Запрос Pay API."""
-        return self._request("GET", "/api/v1/rates", params=_query(base=base, assets=assets), auth=False)
+        return self._request("GET", "/api/v1/rates", params=_query(base=base, assets=_query_strings(assets, "assets")), auth=False)
 
     def create_invoice_payment_address(self, body: dto.InvoiceCreatePaymentAddressRequestDto, *, invoice_id: str | None = None, client_invoice_id: str | None = None) -> dto.InvoicePaymentAddressResponseDto:
         """POST /api/v1/invoices/payments/address / Запрос Pay API. Опасные повторы исключены: используйте стабильный client ID."""
@@ -375,7 +424,7 @@ class AsyncEndpoints:
 
     async def list_invoices(self, *, asset: str | None = None, fiat: str | None = None, ids: Sequence[str] | None = None, status: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.InvoiceListResponseDto:
         """GET /api/v1/invoices / Запрос Pay API."""
-        return await self._request("GET", "/api/v1/invoices", params=_query(asset=asset, fiat=fiat, ids=ids, status=status, cursor=cursor, limit=limit), auth=True)
+        return await self._request("GET", "/api/v1/invoices", params=_query(asset=asset, fiat=fiat, ids=_query_strings(ids, "ids"), status=status, cursor=cursor, limit=limit), auth=True)
 
     async def get_invoice(self, *, invoice_id: str | None = None, client_invoice_id: str | None = None) -> dto.InvoiceDto:
         """GET /api/v1/invoice / Запрос Pay API."""
@@ -394,10 +443,11 @@ class AsyncEndpoints:
 
     async def create_cheque(self, body: dto.ChequeCreateRequestDto) -> dto.ChequeResponseDto:
         """POST /api/v1/cheques / Запрос Pay API. Deprecated Current API / Устаревший метод Current API. Опасные повторы исключены: используйте стабильный client ID."""
-        return await self._request("POST", "/api/v1/cheques", json=_body(body, required=("asset", "amount")), auth=True)
+        return await self._request("POST", "/api/v1/cheques", json=_body(body, required=("asset", "amount"), legacy_cheque=True), auth=True)
 
     async def list_cheques(self, *, from_date: str | None = None, to_date: str | None = None, target_type: str | None = None, target: str | None = None, state: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.ChequeListResponseDto:
         """GET /api/v1/cheques / Запрос Pay API. Deprecated Current API / Устаревший метод Current API."""
+        _validate_target_pair(target_type, target, legacy=True, optional=True)
         return await self._request("GET", "/api/v1/cheques", params=_query(fromDate=from_date, toDate=to_date, targetType=target_type, target=target, state=state, cursor=cursor, limit=limit), auth=True)
 
     async def update_cheque(self, body: dto.ChequeUpdateRequestDto, *, cheque_id: str | None = None, client_cheque_id: str | None = None) -> dto.ChequeResponseDto:
@@ -421,6 +471,7 @@ class AsyncEndpoints:
 
     async def list_personal_cheques(self, *, from_date: str | None = None, to_date: str | None = None, target_type: str | None = None, target: str | None = None, state: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.PersonalChequeListResponseDto:
         """GET /api/v1/personal-cheques / Запрос Pay API."""
+        _validate_target_pair(target_type, target, optional=True)
         return await self._request("GET", "/api/v1/personal-cheques", params=_query(fromDate=from_date, toDate=to_date, targetType=target_type, target=target, state=state, cursor=cursor, limit=limit), auth=True)
 
     async def update_personal_cheque(self, body: dto.ChequeUpdateRequestDto, *, cheque_id: str | None = None, client_cheque_id: str | None = None) -> dto.PersonalChequeResponseDto:
@@ -440,7 +491,7 @@ class AsyncEndpoints:
 
     async def create_multi_cheque(self, body: dto.MultiChequeCreateRequestDto) -> dto.MultiChequeResponseDto:
         """POST /api/v1/multi-cheques / Запрос Pay API. Опасные повторы исключены: используйте стабильный client ID."""
-        return await self._request("POST", "/api/v1/multi-cheques", json=_body(body, required=("asset", "amountPerUser", "users")), auth=True)
+        return await self._request("POST", "/api/v1/multi-cheques", json=_body(body, required=("asset", "amountPerUser", "users"), multi_cheque=True), auth=True)
 
     async def list_multi_cheques(self, *, from_date: str | None = None, to_date: str | None = None, state: str | None = None, cursor: str | None = None, limit: int | None = None) -> dto.MultiChequeListResponseDto:
         """GET /api/v1/multi-cheques / Запрос Pay API."""
@@ -505,7 +556,7 @@ class AsyncEndpoints:
 
     async def get_rates(self, *, base: str | None = None, assets: Sequence[str] | None = None) -> list[dto.RateResponseDto]:
         """GET /api/v1/rates / Запрос Pay API."""
-        return await self._request("GET", "/api/v1/rates", params=_query(base=base, assets=assets), auth=False)
+        return await self._request("GET", "/api/v1/rates", params=_query(base=base, assets=_query_strings(assets, "assets")), auth=False)
 
     async def create_invoice_payment_address(self, body: dto.InvoiceCreatePaymentAddressRequestDto, *, invoice_id: str | None = None, client_invoice_id: str | None = None) -> dto.InvoicePaymentAddressResponseDto:
         """POST /api/v1/invoices/payments/address / Запрос Pay API. Опасные повторы исключены: используйте стабильный client ID."""

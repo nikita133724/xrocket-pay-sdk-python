@@ -16,7 +16,7 @@
 ### Надёжное использование в production
 
 1. До записи сохраните tenant/app, окружение, тип ресурса, client ID и неизменяемые параметры запроса; уникальность в пространстве провайдера проверяйте атомарно в БД. Сохраните возвращённый ID xRocket. Новый ID создаёт потенциально другую финансовую операцию, не «безопасный повтор».
-2. При неоднозначной ошибке или duplicate сверяйте уже существующую операцию через авторизованный REST: ID, сумму, актив, существенные условия и состояние. Для выплаты успешный ответ содержит resolved xRocket user ID, а не оригинальный Telegram ID; сопоставьте по сохранённому clientPayoutId или доверенному callback.payload, не сравнивайте разные ID. Дубликат ID сам по себе не доказывает совпадение исходного запроса или завершение. Не меняйте ID ради повторной попытки.
+2. При неоднозначной ошибке или duplicate сверяйте уже существующую операцию через авторизованный REST: ID, сумму, актив, существенные условия и состояние. Для выплаты успешный ответ может содержать исходный Telegram ID либо resolved xRocket user ID; сверяйте Telegram ID точно, а внутренний ID связывайте по сохранённому clientPayoutId или доверенному callback.payload, не сравнивайте разные пространства ID. Дубликат ID сам по себе не доказывает совпадение исходного запроса или завершение. Не меняйте ID ради повторной попытки.
 3. Callback payload может содержать не секретную ссылку на заказ только там, где такой объект предусмотрен схемой, и не заменяет авторизацию. В вебхуке вывода нет clientWithdrawalId; используйте сохранённый withdrawalId либо ваш callback reference и подтвердите REST. У swap только общий вебхук приложения, отдельного callback у ресурса нет. Swap статус failed **не окончательный**: ждите сверки/конечного completed или cancelled; не создавайте новый swap.
 4. Проверяйте подпись вебхука, отдельно сохраняйте delivery ID, допускайте повтор и перестановку событий. Дедупликацию побочных эффектов по заказу/ресурсу делайте в вашей durable транзакции. Даже зная ID, клиент не получает права доступа к записи: проверяйте владельца/tenant, приложение и окружение.
 
@@ -34,7 +34,7 @@ The optional helpers `make_client_id`, `validate_client_id`, `client_id_field`, 
 ### Reliable production use
 
 1. Persist tenant/app, environment, resource kind, client ID and immutable request parameters before a write; enforce database uniqueness in the provider resource namespace. Store the returned provider ID. A new ID may create a different financial operation, not a safe retry.
-2. On ambiguity or duplicate, reconcile the original operation through authenticated REST: ID, amount, asset, material terms, and state. A successful payout returns a resolved xRocket user ID, not the original Telegram ID; match using persisted clientPayoutId or trusted callback.payload, not different IDs. A duplicate alone does not prove that the original request matches or settled. Never generate a new ID simply to retry.
+2. On ambiguity or duplicate, reconcile the original operation through authenticated REST: ID, amount, asset, material terms, and state. A successful payout may echo the Telegram ID or return a resolved xRocket user ID; require an exact Telegram ID match when echoed, and correlate opaque xRocket IDs using persisted clientPayoutId or trusted callback.payload, not by comparing different ID namespaces. A duplicate alone does not prove that the original request matches or settled. Never generate a new ID simply to retry.
 3. Callback payload may carry a nonsecret merchant reference only on resources that define it; it is not authorization. Withdrawal webhooks omit clientWithdrawalId; match the stored withdrawalId or your callback reference and verify REST. Swaps have application-level webhooks only, not a per-swap callback. Swap failed is **not terminal**; reconcile until completed or cancelled, do not initiate another swap.
 4. Verify webhook signatures, persist delivery IDs separately, allow delivery duplicates/reordering. Deduplicate order/resource effects in your own durable transaction. Knowledge of an ID does not authorize access: check owner/tenant, app and environment.
 
@@ -79,6 +79,12 @@ single = make_client_id("shop.tenant-a", "payout", "payout-001", environment="te
 batch_entry = make_client_id("shop.tenant-a", "mass_payout_entry", "payout-001",
                              environment="testnet")
 assert single == batch_entry  # Shared provider namespace / общее пространство ID.
+
+# Stable v1 test vector / Зафиксированный вектор v1.
+assert make_client_id(
+    "merchant.app", "invoice", "order-1",
+    environment="testnet", prefix="checkout",
+) == "checkout-iv-wbjqgfxgavky4edurfku3cjfxlw2stw7"
 ```
 
 When reconciling, use the matching authenticated read method (here `client.get_invoice(**kwargs)`), never create a new invoice merely because it was not immediately found. / При сверке вызовите подходящий read-only метод авторизованного клиента, здесь `client.get_invoice(**kwargs)`. Не создавайте другой счёт только потому, что предыдущий не сразу найден.

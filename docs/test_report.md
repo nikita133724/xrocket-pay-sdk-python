@@ -1,5 +1,14 @@
 # Verification report / Отчёт о проверке (2026-12-25)
 
+## Patch 0.4.1 / Исправления 0.4.1
+
+- Twenty independent review assignments covered public API contracts, error handling, retries, financial identity, checkout, pagination, webhooks, developer experience, and documentation. Confirmed issues were fixed; the complete offline regression passed **1703 tests and 407 subtests**. / Двадцать независимых проверок охватили контракты API, ошибки, повторы, сверку денежных операций, checkout, пагинацию, вебхуки, удобство разработчика и документацию. Подтверждённые дефекты исправлены; полный офлайн-прогон: **1703 тестов и 407 подтестов**.
+- A controlled testnet single payout and a one-entry mass payout both returned finished with the resolved internal user identifier; the single payout also produced a verified signed webhook. / Контрольная одиночная и пакетная выплата одному получателю на тестнете завершились с внутренним ID получателя; также получен и проверен подписанный вебхук одиночной выплаты.
+- A fresh testnet invoice was paid and a personal cheque completed; the provider's API returned exact sender descriptions for the payout, invoice and cheque. The recipient confirmed invoice and cheque descriptions appeared in xRocket. No new real-money operations were performed during this patch audit. / Новый тестовый счёт оплачен, персональный чек получен; API подтвердил точные описания выплаты, счёта и чека. Получатель подтвердил отображение описаний счёта и чека в xRocket. Новые операции с реальными средствами при аудите патча не выполнялись.
+- The publication workflow builds verified distributions once and uses the same artifacts for PyPI and GitHub Releases. Publication and cross-version CI are independently verified outside this source report. / Workflow публикации собирает проверенные дистрибутивы один раз и использует одинаковые артефакты на PyPI и GitHub Releases. Публикация и CI на разных версиях Python проверяются отдельно от отчёта в исходниках.
+
+The remaining report documents historical 0.4.0 checks, not new claims for the patch. / Остальная часть отчёта описывает исторические проверки 0.4.0, а не новые результаты патча.
+
 ## Scope / Область
 
 **SDK 0.4.0** implements the documented **xRocket Pay Current v1.0.0**, including the Current API's deprecated cheque methods, not the separate Exchange API or the retired Legacy transport.

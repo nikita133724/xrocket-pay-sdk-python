@@ -143,7 +143,12 @@ def fake_server(manifest, fail_first_write=False):
             response = {"successPayouts": [item], "errorPayouts": []} if path.endswith("mass-payouts") else item
             return httpx.Response(201, json=response)
         if method == "POST" and path == "/api/v1/invoices/payments/address":
-            return httpx.Response(201, json={"address": "synthetic-test-address"})
+            b = json.loads(req.content)
+            invoice = fixtures[req.url.params["invoiceId"]]
+            return httpx.Response(201, json={"address": "synthetic-test-address",
+                                             "payCurrency": invoice["priceCurrency"],
+                                             "payNetwork": b["payNetwork"],
+                                             "expiresAt": "2027-01-01T00:00:00Z"})
         if method == "POST":
             b = json.loads(req.content)
             fid = b.get("clientInvoiceId", b.get("clientChequeId"))
@@ -155,6 +160,9 @@ def fake_server(manifest, fail_first_write=False):
                 item = {"chequeId": ident, "clientChequeId": fid, "asset": b["asset"], "state": "active",
                         "amount": b.get("amount", b.get("amountPerUser")), "users": b.get("users", 1),
                         "deleted": False, "description": b.get("description"), "links": {}}
+                if "amountPerUser" in b:
+                    item["amountPerUser"] = b["amountPerUser"]
+                    item["amount"] = format(Decimal(b["amountPerUser"]) * b["users"], "f")
             fixtures[ident] = item
             return httpx.Response(201, json=item)
         ident = next((req.url.params.get(k) for k in ("invoiceId", "chequeId", "payoutId")

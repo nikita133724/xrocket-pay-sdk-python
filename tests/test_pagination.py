@@ -64,6 +64,7 @@ def test_mutable_filter_snapshot_abandoned_iteration_and_resume():
     seen, mock = responses(page(["a"], "CONT"), page(["b"]))
     with XRocketPay("fixture", transport=mock) as cli:
         itr = iter_pages(cli, "list_invoices", ids=ids, cursor="resume", status="paid", limit=1)
+        ids.append("before-first-next")
         first = next(itr)
         ids.append("changed")
         assert next(itr).items == ({"id": "b"},)
@@ -127,7 +128,7 @@ def test_invalid_options_cause_no_request(opts):
 
 @pytest.mark.parametrize("caps,response", [
     ({"max_pages":1},page(["1"],"z",2)),
-    ({"max_items":1},page(["1"],"z",2)),
+    ({"max_items":1, "max_pages":1},page(["1"],"z",2)),
     ({"max_items":1},page(["1","2"],None,2)),
 ])
 def test_limits_never_return_partial_collection(caps, response):
@@ -199,3 +200,56 @@ def test_page_repr_never_exposes_customer_data_or_cursor():
             assert value not in str(result)
         itr.close()
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("total", [1.5, -1.0, 9007199254740992.0, "1.0", False])
+def test_invalid_numeric_totals(total):
+    _, mock = responses(page(["one"], total=total))
+    with XRocketPay("fixture", transport=mock) as cli, pytest.raises(PaginationError):
+        collect_items(cli, "list_invoices")
+
+
+def test_integral_numeric_total_is_normalized():
+    _, mock = responses(page(["one"], total=1.0))
+    with XRocketPay("fixture", transport=mock) as cli:
+        result = next(iter_pages(cli, "list_invoices"))
+    assert type(result.total) is int and result.total == 1
+
+
+def test_remaining_item_budget_reduces_next_query_and_terminal_probe():
+    seen, mock = responses(page(["a","b"],"next",3), page(["c"],"probe",3), page([],None,3))
+    with XRocketPay("fixture", transport=mock) as cli:
+        data = collect_items(cli, "list_swaps", limit=2, max_items=3, max_pages=3)
+    assert [r["id"] for r in data] == ["a","b","c"]
+    assert [r.url.params["limit"] for r in seen] == ["2","1","1"]
+
+
+@pytest.mark.parametrize("probe",[
+    page(["extra"],None,2),
+    page([],"more",1),
+])
+def test_exact_budget_probe_does_not_yield_extra_data_or_continue(probe):
+    seen, mock = responses(page(["a"],"probe",1), probe)
+    with XRocketPay("fixture", transport=mock) as cli:
+        itr = iter_pages(cli, "list_invoices", max_items=1, max_pages=3)
+        assert next(itr).items == ({"id":"a"},)
+        with pytest.raises(PaginationLimitError):
+            next(itr)
+    assert len(seen)==2 and seen[1].url.params["limit"]=="1"
+
+
+def test_async_snapshot_before_first_next_and_probe():
+    async def exercise():
+        ids=["original"]
+        seen,mock=responses(page(["a"],"probe",1.0),page([],None,1.0))
+        async with AsyncXRocketPay("fixture",transport=mock) as cli:
+            itr=async_iter_pages(cli,"list_invoices",ids=ids,max_items=1,max_pages=2)
+            ids.append("changed-before-await")
+            assert not seen
+            assert (await anext(itr)).items == ({"id":"a"},)
+            assert (await anext(itr)).next_cursor is None
+            with pytest.raises(StopAsyncIteration):
+                await anext(itr)
+        assert all(r.url.params.get_list("ids")==["original"] for r in seen)
+        assert [r.url.params["limit"] for r in seen]==["1","1"]
+    asyncio.run(exercise())

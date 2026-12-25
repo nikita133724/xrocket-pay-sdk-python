@@ -38,7 +38,7 @@ def invoice(**changes):
     row = {
         "id": ID, "clientInvoiceId": ORDER, "status": "active",
         "priceAmount": "0.1", "priceCurrency": "USDT", "payCurrencies": ["USDT"],
-        "expiresAt": "2026-12-25T13:00:00Z",
+        "createdAt": NOW.isoformat(), "expiresAt": "2026-12-25T13:00:00Z",
         "links": {"telegramBotLink": "https://t.me/xrocket_testnet_bot?start=inv_fixture"},
     }
     row.update(changes)
@@ -117,7 +117,9 @@ def test_invoice_mismatch_stops_before_address(changes):
         run()
     assert calls == [GET_CATALOG, GET_INVOICE]
     assert err.value.invoice_id == ID and err.value.client_invoice_id == ORDER
-    assert err.value.stage == "invoice_validate" and not err.value.ambiguous
+    # The raw GET response now validates the provider-ID selector first.
+    expected_stage = "invoice_lookup" if changes.get("id") == "wrong" else "invoice_validate"
+    assert err.value.stage == expected_stage and not err.value.ambiguous
 
 
 def test_network_not_advertised():
@@ -169,7 +171,11 @@ def test_address_validation_does_not_repeat_or_reprice(changes):
         with pytest.raises(CheckoutError) as err:
             attach_payment_address(client, terms(), ID, now=lambda: NOW)
     assert calls == [GET_CATALOG, GET_INVOICE, CREATE_ADDRESS]
-    assert err.value.invoice_id == ID and err.value.stage == "address_validate"
+    # Exact network mismatch and invalid amount syntax are already rejected by
+    # the transport's successful-address receipt contract.
+    expected_stage = "address_create" if (changes.get("payNetwork") == "TON" or
+                                           changes.get("minAmount") == "NaN") else "address_validate"
+    assert err.value.invoice_id == ID and err.value.stage == expected_stage
     assert err.value.ambiguous
     if changes.get("minAmount") == "0.2":
         assert err.value.minimum == Decimal("0.2")
@@ -282,3 +288,64 @@ def test_attaching_preserves_safe_metadata_without_raw_exception_context(is_asyn
     assert exc.problem_type == "/api/problems/internal_error"
     assert exc.__context__ is None and exc.__cause__ is None
     assert "private fixture detail" not in repr(exc.__dict__)
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_existing_invoice_attach_caps_deadline_from_original_creation_not_lookup(is_async):
+    calls = []
+    row = invoice(createdAt="2026-12-25T11:30:00Z", expiresAt="2026-12-25T16:00:00Z")
+    # Both optional fields can be absent, even from a genuinely fixed invoice.
+    del row["payCurrencies"]
+    addr = address(expiresAt="2026-12-25T17:00:00Z")
+    if is_async:
+        async def run():
+            async with AsyncXRocketPay(TOKEN, transport=httpx.MockTransport(handler(calls, row=row, addr=addr))) as cli:
+                return await async_attach_payment_address(cli, terms(), ID, now=lambda: NOW)
+        ch = asyncio.run(run())
+    else:
+        with XRocketPay(TOKEN, transport=httpx.MockTransport(handler(calls, row=row, addr=addr))) as cli:
+            ch = attach_payment_address(cli, terms(), ID, now=lambda: NOW)
+    assert calls == [GET_CATALOG, GET_INVOICE, CREATE_ADDRESS]
+    assert ch.invoice_expires_at.isoformat() == "2026-12-25T12:30:00+00:00"
+    assert ch.expires_at == ch.invoice_expires_at
+
+
+@pytest.mark.parametrize("case", ["missing-created", "expired-original", "echo-mismatch", "malformed-created"])
+def test_existing_invoice_does_not_restart_expiry_or_accept_wrong_lifetime(case):
+    calls = []
+    row = invoice(expiresAt="2026-12-26T14:00:00Z")
+    if case == "missing-created":
+        del row["createdAt"]
+    elif case == "expired-original":
+        row["createdAt"] = "2026-12-25T10:00:00Z"
+    elif case == "echo-mismatch":
+        row["expiresIn"] = 3600001
+    else:
+        row["createdAt"] = None
+    with XRocketPay(TOKEN, transport=httpx.MockTransport(handler(calls, row=row))) as cli:
+        with pytest.raises(CheckoutError) as err:
+            attach_payment_address(cli, terms(), ID, now=lambda: NOW)
+    assert err.value.stage == "invoice_validate" and not err.value.ambiguous
+    assert calls == [GET_CATALOG, GET_INVOICE]
+
+
+def test_async_attach_cancellation_note_has_stage_not_ids():
+    async def run():
+        calls = []
+        entered = asyncio.Event()
+        async def hold(req):
+            if (req.method, req.url.path) == CREATE_ADDRESS:
+                calls.append(CREATE_ADDRESS)
+                entered.set()
+                await asyncio.Future()
+            return handler(calls)(req)
+        async with AsyncXRocketPay(TOKEN, transport=httpx.MockTransport(hold)) as cli:
+            task = asyncio.create_task(async_attach_payment_address(cli, terms(), ID, now=lambda: NOW))
+            await asyncio.wait_for(entered.wait(), 2)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError) as err:
+                await task
+            note = " ".join(err.value.__notes__)
+            assert "address_create" in note and "durable checkpoint" in note
+            assert ORDER not in note and ID not in note
+        assert calls == [GET_CATALOG, GET_INVOICE, CREATE_ADDRESS]
+    asyncio.run(run())

@@ -136,6 +136,7 @@ def test_response_out_of_order_resolved_xrocket_id_and_partial_rejection():
     assert [o.status for o in result.outcomes] == ["finished","rejected","finished"]
     assert result.requires_reconciliation and not result.all_finished
     assert result.outcomes[0].provider_target == "42"
+    assert result.outcomes[0].provider_target_type == "user_id"
     assert result.outcomes[0].payout_id == f"provider-{a.client_payout_id}"
     assert a.target not in repr(result.outcomes[0]) and a.client_payout_id not in repr(result)
     assert "private-detail" not in repr(result)
@@ -200,3 +201,30 @@ def test_invalid_asset_before_balance_read_and_no_batching():
     for value in (None, [], "", "USDT,TRX", ["USDT","TRX"]):
         with pytest.raises(PayoutPlanningError):
             plan_mass_payouts(object(),asset=value,payouts=[entry()])
+
+
+@pytest.mark.parametrize("target_type",["telegram_user_id","user_id"])
+def test_legitimate_success_target_kinds_keep_namespace(target_type):
+    e=entry()
+    returned=e.target if target_type=="telegram_user_id" else "opaque-provider-user"
+    response={"successPayouts":[success(e,targetType=target_type,target=returned)],"errorPayouts":[]}
+    result=reconcile_mass_payouts(plan(e),response)
+    outcome=result.outcomes[0]
+    assert result.all_finished and outcome.provider_target==returned
+    assert outcome.provider_target_type==target_type
+
+
+@pytest.mark.parametrize("kind",["telegram_user_id","telegram_username"])
+def test_wrong_or_unsupported_target_never_finishes(kind):
+    e=entry()
+    response={"successPayouts":[success(e,targetType=kind,target="wrong")],"errorPayouts":[]}
+    result=reconcile_mass_payouts(plan(e),response)
+    assert result.outcomes[0].status=="manual" and result.requires_reconciliation
+
+
+def test_matching_telegram_target_without_client_id_not_guessed():
+    e=entry()
+    item=success(e,targetType="telegram_user_id",target=e.target)
+    item.pop("clientPayoutId")
+    result=reconcile_mass_payouts(plan(e),{"successPayouts":[item],"errorPayouts":[]})
+    assert result.outcomes[0].status=="manual" and result.outcomes[0].issue=="missing_client_id"

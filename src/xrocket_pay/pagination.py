@@ -67,12 +67,16 @@ class _Walk:
         self.max_pages, self.max_items = max_pages, max_items
         self.pages = self.items = 0
         self.filters = deepcopy(filters)
-        self.filters["limit"] = min(limit, max_items)
+        self.limit = limit
 
     def params(self) -> dict[str, Any]:
-        if self.pages >= self.max_pages or self.items >= self.max_items:
-            raise PaginationLimitError("Continuation exists beyond the configured page/item budget")
-        return {**self.filters, "cursor": self.cursor}
+        if self.pages >= self.max_pages:
+            raise PaginationLimitError("Continuation exists beyond the configured page budget")
+        # Never request more than the remaining budget. At zero remaining,
+        # one extra bounded GET can prove a terminal empty page.
+        # При исчерпанном лимите разрешён только один контрольный запрос.
+        limit = max(1, min(self.limit, self.max_items - self.items))
+        return {**self.filters, "cursor": self.cursor, "limit": limit}
 
     def accept(self, result: Any) -> CursorPage:
         if not isinstance(result, Mapping):
@@ -91,9 +95,17 @@ class _Walk:
             if nxt in self.visited:
                 raise PaginationError("Repeated continuation cursor")
             self.visited.add(nxt)
+        # A probe cannot yield extra records or lead to another probe.
+        # Если контрольная страница не конечная, лимит не подтверждён.
+        if self.items == self.max_items and nxt is not None:
+            raise PaginationLimitError("Continuation remains after the terminal-page probe")
         # Payment lists only promise 'next' / Для платежей total необязателен.
         total = meta.get("total")
         if self.endpoint != "list_invoice_payments" or "total" in meta:
+            # Swagger uses JSON number; accept bounded integral floats only.
+            # Целое число в JSON может быть записано как 1.0; дроби и bool запрещены.
+            if type(total) is float and 0 <= total <= 2**53 - 1 and total.is_integer():
+                total = int(total)
             if type(total) is not int or total < 0:
                 raise PaginationError("Missing or invalid pagination.total")
         self.pages += 1
@@ -109,27 +121,35 @@ class _Walk:
 def iter_pages(client: SyncEndpoints, endpoint: CursorEndpoint, *, cursor: str | None = None,
                limit: int = 100, max_pages: int = 20, max_items: int = 2000,
                **filters: Any) -> Iterator[CursorPage]:
-    """Get pages lazily; errors are not exhaustion / Ошибка не равна концу списка."""
+    """Copy filters immediately and fetch lazily / Копируем фильтры сразу, запрашиваем лениво."""
     walk = _Walk(endpoint, cursor, limit, max_pages, max_items, filters)
     fetch = getattr(client, walk.endpoint)
-    while True:
-        page = walk.accept(fetch(**walk.params()))
-        yield page
-        if page.next_cursor is None:
-            return
+
+    def pages() -> Iterator[CursorPage]:
+        while True:
+            page = walk.accept(fetch(**walk.params()))
+            yield page
+            if page.next_cursor is None:
+                return
+
+    return pages()
 
 
-async def async_iter_pages(client: AsyncEndpoints, endpoint: CursorEndpoint, *,
+def async_iter_pages(client: AsyncEndpoints, endpoint: CursorEndpoint, *,
                            cursor: str | None = None, limit: int = 100, max_pages: int = 20,
                            max_items: int = 2000, **filters: Any) -> AsyncIterator[CursorPage]:
-    """One awaited GET at a time; no prefetch / По одному GET, без фоновых задач."""
+    """Construct eagerly, await one GET at a time / Создаём итератор сразу, без фоновых задач."""
     walk = _Walk(endpoint, cursor, limit, max_pages, max_items, filters)
     fetch = getattr(client, walk.endpoint)
-    while True:
-        page = walk.accept(await fetch(**walk.params()))
-        yield page
-        if page.next_cursor is None:
-            return
+
+    async def pages() -> AsyncIterator[CursorPage]:
+        while True:
+            page = walk.accept(await fetch(**walk.params()))
+            yield page
+            if page.next_cursor is None:
+                return
+
+    return pages()
 
 
 def collect_items(client: SyncEndpoints, endpoint: CursorEndpoint, **options: Any) -> list[dict[str, Any]]:

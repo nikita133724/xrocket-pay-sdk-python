@@ -4,6 +4,28 @@ This project tracks the documented xRocket Pay Current API. Version numbers desc
 
 Проект ориентирован на документированный xRocket Pay Current API. Номера версий относятся к SDK, а не к версии API поставщика. Пакет независимый, распространяется по лицензии MIT.
 
+## 0.4.1 — 2026-12-25
+
+**English**
+
+- Accept both documented payout recipient namespaces in verified responses, while requiring Telegram user IDs for new payouts. Strengthen correlation of amounts, currencies, identifiers and response status for financial operations.
+- Improve checkout and invoice evidence validation, including bounded evidence, optional fields, expiry and transaction hashes.
+- Improve pagination bounds, withdrawal precision, payout reconciliation, optional filters and runtime request/response validation.
+- Clarify verified webhook and Telegram notification semantics; optional operation descriptions are passed to xRocket without assuming the provider will display them to recipients.
+- Add configurable per-operation HTTP timeouts, for both clients, without changing retry policy. Restore runtime introspection of public type hints.
+- Keep payment writes explicit and never automatically replay an ambiguous financial operation. Merchant persistence, fulfillment and authorization remain the integrating application's responsibility.
+
+**Русский**
+
+- Поддержаны обе документированные формы идентификатора получателя в подтверждённых ответах о выплатах; новые выплаты принимают Telegram user ID. Усилена сверка сумм, валют, идентификаторов и статусов денежных операций.
+- Улучшены проверка checkout и доказательств платежа, обработка необязательных полей, сроков действия, хешей транзакций и ограничений объёма.
+- Улучшены границы пагинации, точность выводов, сверка выплат, необязательные фильтры и валидация запросов/ответов.
+- Уточнена семантика подтверждённых вебхуков и Telegram-уведомлений; описание операции передаётся xRocket, но его отображение зависит от провайдера.
+- Добавлены настраиваемые HTTP-тайм-ауты отдельных методов для обоих клиентов без смены политики повторов. Восстановлена интроспекция публичных аннотаций типов.
+- Денежные запросы остаются явными: неоднозначный результат не приводит к автоматическому повтору. Хранение данных продавца, выдача услуг и авторизация остаются ответственностью интегрирующего приложения.
+
+Offline regression: 1703 tests and 407 subtests passed. / Офлайн-регрессия: 1703 тестов и 407 подтестов пройдены. See / См. [verification report](docs/test_report.md).
+
 ## 0.4.0 — 2026-12-25
 
 Published on [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) and [GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.0).
