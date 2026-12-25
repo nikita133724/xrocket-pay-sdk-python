@@ -6,6 +6,14 @@ This project tracks the documented xRocket Pay Current API. Version numbers desc
 
 ## 0.4.1 — 2026-12-25
 
+Published on [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) and [GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1).
+
+Опубликовано в [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) и на [GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1).
+
+```bash
+python -m pip install xrocket-pay-sdk==0.4.1
+```
+
 **English**
 
 - Accept both documented payout recipient namespaces in verified responses, while requiring Telegram user IDs for new payouts. Strengthen correlation of amounts, currencies, identifiers and response status for financial operations.
@@ -14,6 +22,7 @@ This project tracks the documented xRocket Pay Current API. Version numbers desc
 - Clarify verified webhook and Telegram notification semantics; optional operation descriptions are passed to xRocket without assuming the provider will display them to recipients.
 - Add configurable per-operation HTTP timeouts, for both clients, without changing retry policy. Restore runtime introspection of public type hints.
 - Keep payment writes explicit and never automatically replay an ambiguous financial operation. Merchant persistence, fulfillment and authorization remain the integrating application's responsibility.
+- Final offline suite passed 1703 tests and 407 subtests. GitHub CI passed Python 3.11–3.14; fresh PyPI installation and identical release archives were verified. See [the verification report](docs/test_report.md).
 
 **Русский**
 
@@ -23,8 +32,7 @@ This project tracks the documented xRocket Pay Current API. Version numbers desc
 - Уточнена семантика подтверждённых вебхуков и Telegram-уведомлений; описание операции передаётся xRocket, но его отображение зависит от провайдера.
 - Добавлены настраиваемые HTTP-тайм-ауты отдельных методов для обоих клиентов без смены политики повторов. Восстановлена интроспекция публичных аннотаций типов.
 - Денежные запросы остаются явными: неоднозначный результат не приводит к автоматическому повтору. Хранение данных продавца, выдача услуг и авторизация остаются ответственностью интегрирующего приложения.
-
-Offline regression: 1703 tests and 407 subtests passed. / Офлайн-регрессия: 1703 тестов и 407 подтестов пройдены. See / См. [verification report](docs/test_report.md).
+- Финальная офлайн-проверка: 1703 теста и 407 подтестов пройдены. GitHub CI прошёл на Python 3.11–3.14; подтверждены чистая установка из PyPI и идентичность архивов релиза. См. [отчёт о проверках](docs/test_report.md).
 
 ## 0.4.0 — 2026-12-25
 
@@ -60,6 +68,10 @@ python -m pip install xrocket-pay-sdk==0.4.0
 
 ## 0.3.0
 
+Internal development milestone; not published on PyPI or as a GitHub Release.
+
+Внутренняя версия разработки; не публиковалась на PyPI и в GitHub Releases.
+
 **English**
 
 - Add local command-line reference, all 42 API signatures, machine-readable manifest and AI integration reference.
@@ -80,6 +92,10 @@ python -m pip install xrocket-pay-sdk==0.4.0
 
 ## 0.2.0
 
+Internal development milestone; not published on PyPI or as a GitHub Release.
+
+Внутренняя версия разработки; не публиковалась на PyPI и в GitHub Releases.
+
 **English**
 
 - Add fixed-price checkout with network discovery, exact amount and fee controls, payment verification and underpayment notification.
@@ -95,6 +111,10 @@ python -m pip install xrocket-pay-sdk==0.4.0
 - Офлайн пройдены 576 тестов и 407 подтестов. Отдельно проверены согласованные контрольные реальные зачисление и вывод GRAM/TON.
 
 ## 0.1.0
+
+Internal development milestone; not published on PyPI or as a GitHub Release.
+
+Внутренняя версия разработки; не публиковалась на PyPI и в GitHub Releases.
 
 **English**
 
