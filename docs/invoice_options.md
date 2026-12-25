@@ -1,70 +1,74 @@
 # One invoice, two payment choices / Два способа оплаты одного счёта
 
+[Русский](#русский) · [English](#english) · [Примеры / Examples](#примеры--examples) · [Checkout](checkout.md) · [Payment address / Адрес оплаты](payment_address.md)
+
 ## Русский
 
-Пользователь выбирает оплату через Telegram или по блокчейн-адресу в поддерживаемой сети. Для обеих возможностей используйте **один сохранённый invoiceId** в том же приложении xRocket и в том же окружении. SDK не создаёт второй счёт, не меняет согласованную цену и не отправляет деньги.
+Покупатель может выбрать оплату с баланса xRocket через Telegram или перевод на блокчейн-адрес. В обеих случаях используйте **один фиксированный счёт** в одном приложении xRocket и одной среде. Не создавайте второй счёт из-за смены способа оплаты. Приложение хранит ID, согласованные условия и состояние заказа, а также сериализует запросы на адрес и исключает повторную выдачу.
 
-Пример ниже — две независимые точки входа приложения. `client` — уже настроенный экземпляр `XRocketPay` вашего приложения. Хранение записей, выбор пользователя, сериализацию конкурентных запросов и выдачу услуги реализует разработчик.
+**Сначала счёт:** получив согласие покупателя и записав точную цену и уникальный ID заказа в свою БД, вызовите `client.create_invoice` один раз. Для фиксированного криптосчёта используйте `priceAmount`, `priceCurrency`, `payoutCurrency` и единственный код `payCurrencies`, `clientInvoiceId`, положительный `expiresIn` (мс) и `numPayments=1`. Можно получить тело методом `terms.invoice_body(...)`; [необязательные metadata](checkout.md#дополнительные-поля-счёта) не меняют цену. Сохраните возвращённый `invoice["id"]` до показа ссылки.
 
-```python
-from xrocket_pay.checkout import prepare_checkout, get_checkout_networks
-from xrocket_pay.invoice_options import invoice_payment_link, attach_payment_address
+**Вариант Telegram:** `invoice_payment_link(invoice, environment=client.environment)` возвращает проверенную официальную ссылку `links.telegramBotLink` активного счёта или `None` (неверная/неподдерживаемая ссылка, неподходящий статус или истёкший срок). В текущем API другие поля ссылок счета не гарантированно заполнены. Передавайте доверенный авторизованный результат собственного create/get, сверенный с сохранённым заказом: корректный URL не доказывает принадлежность счёта. Помощник только возвращает строку, не открывает ссылку, не платит и не отправляет сообщение.
 
-# Один раз создайте счёт из уже записанного согласованного заказа.
-# Persist its unique merchant ID before POST.
-order_id, asset, amount = "order-123", "USDT", "0.1"
-invoice = client.create_invoice({
-    "clientInvoiceId": order_id,
-    "priceCurrency": asset,
-    "priceAmount": amount,
-    "payCurrencies": [asset],
-    "payoutCurrency": asset,
-    "expiresIn": 3_600_000,
-    "numPayments": 1,
-})
-invoice_id = invoice["id"]
-# Сохраните invoice_id до показа ссылки / Persist this ID before showing the link.
-telegram_link = invoice_payment_link(invoice, environment=client.environment)
+**Вариант внешнего адреса:** после явного выбора сети из актуального `get_checkout_networks(client, asset=...)` используйте `attach_payment_address(client, saved_terms, invoice_id)` или `await async_attach_payment_address(...)`. Помощник повторно читает каталог, получает сохранённый счёт `GET /api/v1/invoice`, сверяет оба ID, точную сумму, валюты, фиксированный тип, статус active и конечный срок. Затем делает один явный POST адреса для того же счёта и проверяет валюту/сеть/форму адреса/срок/минимум. При минимуме выше цены останавливается без её увеличения. У существующего счёта не изменяются описание, callback, redirects, customer и data. При сохранённых `FiatQuote`/`FeeQuote` меняйте только выбранную сеть через `dataclasses.replace(saved_terms, network=selected_network)`, не меняйте цену/ожидаемую чистую сумму.
 
-# Отдельный пользовательский выбор: оплатить тот же счёт по адресу.
-# First read your saved order, amount, fee terms, environment and invoice_id.
-networks = get_checkout_networks(client, asset=asset)
-# Когда клиент явно выбрал доступную сеть, например "TRX":
-selected_network = "TRX"
-if selected_network in networks:
-    terms = prepare_checkout(client_invoice_id=order_id, asset=asset,
-                             amount=amount, network=selected_network,
-                             expires_in_ms=3_600_000)
-    checkout = attach_payment_address(client, terms, invoice_id)
-    # Сохраните checkout перед выдачей адреса / Persist before displaying the address.
-    address_details = checkout.public_details()
-```
+Выдайте адрес только после записи `Checkout.to_record()` в доверенную БД. Используйте `public_details()`; поле status там относится к сроку, не к оплате. При повторном открытии того же заказа используйте сохранённый адрес того же счёта, а не новый POST. Адрес не гарантированно идемпотентен: при неизвестном результате сохраните `CheckoutError.stage`, `invoice_id`, `ambiguous` и при наличии `status_code`, `problem_type`, `retry_after`. Сверяйте существующий счёт; потерянный ответ адреса не разрешает слепой повтор. В SDK нет автоповтора денежных операций, автоматического заказа/вывода/возврата или распределённой блокировки. Смотри [сверку и восстановление](checkout.md#надёжность-и-повтор).
 
-Если изначальные условия включают `FiatQuote`, `FeeQuote` и минимальную чистую сумму, сохраняйте исходные согласованные `CheckoutTerms` и при необходимости меняйте **только** выбранную сеть (`dataclasses.replace(terms, network=selected_network)`). Не пересчитывайте курс или цену при подключении адреса.
-
-При создании этого единственного счёта можно вместо ручного словаря передать результат `terms.invoice_body(description=..., callback=..., url=..., customer=..., data=..., platform_id=...)` в `client.create_invoice`. Дополнительные поля проверяются и копируются, а фиксированные сумма, валюта и ID остаются прежними. См. [подробности дополнительных полей](checkout.md#дополнительные-поля-счёта). Передавайте только доверенные сервером метаданные; `attach_payment_address` уже существующего счёта не изменяет callback, redirect, данные клиента или описание. Метаданные сохраняйте отдельно в своей БД.
-
-`attach_payment_address` читает актуальный каталог сетей и только затем запрашивает существующий счёт через `GET /api/v1/invoice`. Сверяет два ID, точную сумму, валюты, фиксированный тип счёта, статус `active` и срок. Делает один явный `POST /api/v1/invoices/payments/address` для того же invoice ID и проверяет валюту, сеть, минимум и срок полученного адреса. Если минимум выше суммы счёта, операция останавливается без повышения суммы. Для такого checkout необходим конечный срок счёта.
-
-`invoice_payment_link` только проверяет возвращённую официальным API ссылку на нужного Telegram-бота и состояние счёта. Нельзя брать произвольный URL от браузера покупателя; ссылка с корректным доменом сама по себе не доказывает принадлежность счёта вашему приложению. Передавайте доверенный результат create/get из своего приложения, связанный с сохранённым заказом. В настоящий момент документированная рабочая ссылка — `links.telegramBotLink`, другие поля ссылок могут быть пустыми.
-
-Создание адреса не является гарантированно идемпотентной операцией. Если адрес уже получен, используйте сохранённый `Checkout`; не создавайте новый адрес при каждом обновлении страницы. При `CheckoutError` сохраняйте его `stage`, `invoice_id`, `ambiguous` и сверяйте существующий заказ; не повторяйте слепо даже если произошла ошибка, особенно после POST. Если адрес мог быть создан, но ответ потерян, API не документирует безопасное автоматическое восстановление адреса без ещё одной операции; нужна явная сверка, а не новый счёт.
-
-Пользователь должен выбрать один способ оплаты, не оплачивать оба сразу. Параллельная оплата через Telegram и перевод на адрес возможны из-за действий пользователя; SDK не блокирует внешний платёж. Перед выдачей услуги сверяйте приход по текущему счёту и сохраняйте уникальную отметку выдачи в своей БД. Для разных типов транзакций используйте соответствующую серверную проверку: `check_checkout(client, checkout)` предназначен именно для on-chain checkout. Обычный платёж с баланса xRocket имеет тип `internal`. Для него используйте `check_internal_payment(client, terms, invoice_id, environment=saved_environment)` (либо асинхронный аналог `async_check_internal_payment`). `saved_environment` должен быть заранее сохранён в записи заказа. Не выдавайте товар лишь на основании ссылки, сообщения Telegram или успешного редиректа.
+Просите оплачивать одним способом, не обоими одновременно: SDK не может запретить внешний перевод. Для блокчейна используйте `check_checkout(client, checkout)`, для баланса xRocket — `check_internal_payment(client, saved_terms, invoice_id, environment=saved_environment)` (и async аналоги). Сеть/ID/среда и цены должны относиться к тому же приложению и заказу. Обе проверки требуют завершённой оплаты и точной суммы; неопределённые, смешанные, неполные данные и переплата не разрешают выдачу. Подписанный вебхук — сигнал для авторитетной REST-сверки. Не выдавайте товар лишь по редиректу, адресу, ссылке, скриншоту или сообщению Telegram. Выдачу и дедупликацию реализуйте атомарно в своей БД.
 
 ## English
 
-Create one fixed-price invoice with a stable merchant order ID, one payment, agreed asset/amount and finite expiration. Persist the provider invoice ID before displaying its Telegram link. Later, after the payer explicitly chooses an available network, `attach_payment_address(client, terms, invoice_id)` validates the existing invoice against the saved fixed terms and attaches an address to that **same** invoice.
+The payer can choose either an xRocket-balance payment through Telegram or an external blockchain transfer to an invoice address. Both options use **one fixed-price invoice** in the same xRocket application and environment. Do not issue another invoice because the payer changes method. The application stores IDs, agreed terms and order state, serializes address requests and prevents duplicate fulfillment.
 
-- For the original invoice, `terms.invoice_body(description=..., callback=..., url=..., customer=..., data=..., platform_id=...)` supplies the exact documented optional invoice fields while keeping fixed order terms unchanged. Pass the resulting body to `client.create_invoice` once. The existing-invoice address helper does not rewrite these values; persist metadata separately if needed. See [optional invoice metadata](checkout.md#optional-invoice-metadata).
-- `async_attach_payment_address` is the async equivalent.
-- `invoice_payment_link(invoice, environment=client.environment)` returns a validated Telegram bot link from a trusted active invoice response, or `None`. A syntactically valid official link is not proof of invoice ownership. Use authenticated responses from your own app and persisted order.
-- Both address helpers use the existing checkout validation and return the normal `Checkout` record. The selected asset/network, exact price, minimum and deadline are checked before exposing the address.
-- Do not replay ambiguous writes, replace a lost address automatically, recalculate quoted prices, or open a second invoice because the payer changed payment method. Reuse an already stored checkout and serialize concurrent requests. The SDK supplies no storage, automated payment, refund or fulfillment.
-- Use `check_checkout(client, checkout)` for blockchain evidence and `check_internal_payment(client, terms, invoice_id, environment=saved_environment)` (or its async counterpart) for internal xRocket balance payments. Use the environment saved with the order. Reconcile the payment against the persisted invoice ID and deliver each order only once; do not encourage simultaneous payment via both options.
+**Invoice first:** upon buyer confirmation and durable persistence of the exact price and unique order ID, call `client.create_invoice` once. For a fixed crypto invoice, use `priceAmount`, `priceCurrency`, `payoutCurrency`, the single matching `payCurrencies` code, `clientInvoiceId`, a positive `expiresIn` (ms), and `numPayments=1`. You may construct its body with `terms.invoice_body(...)`; [optional metadata](checkout.md#optional-invoice-metadata) cannot change the price. Persist the returned `invoice["id"]` before presenting a link.
 
-Official references:
+**Telegram choice:** `invoice_payment_link(invoice, environment=client.environment)` returns a validated official `links.telegramBotLink` from an active invoice, or `None` for invalid/unsupported links, incompatible status or expiry. Other invoice link fields are not currently guaranteed to be populated. Use your own trusted authenticated create/get response, matched to a saved order: a valid URL does not prove invoice ownership. The helper merely returns text; it does not open the link, pay or send a message.
+
+**External address choice:** when the payer explicitly selects an advertised network from `get_checkout_networks(client, asset=...)`, call `attach_payment_address(client, saved_terms, invoice_id)` or `await async_attach_payment_address(...)`. The helper rechecks the catalog, reads the saved invoice via `GET /api/v1/invoice`, verifies both IDs, exact price, currencies, fixed mode, active state and finite deadline. It then makes one explicit address POST for that same invoice and validates currency/network/address form/deadline/minimum. A minimum above the price stops the operation without repricing. The existing invoice's description, callback, redirects, customer and data are not changed. For saved `FiatQuote`/`FeeQuote` terms, change only the chosen network with `dataclasses.replace(saved_terms, network=selected_network)`, not the original price or expected net receipt.
+
+Expose the address only after persisting `Checkout.to_record()` in your trusted database. Use `public_details()`; its status reflects the deadline, not payment. Reuse an existing checkout when the same order is opened again, rather than send a second POST. Address generation is not guaranteed idempotent: for an ambiguous result retain `CheckoutError.stage`, `invoice_id`, `ambiguous` and available `status_code`, `problem_type`, `retry_after`. Reconcile the original invoice; a lost address response is not permission for blind retry. The SDK provides no automatic write replay, orders, payouts, refunds or distributed lock. See [recovery and retries](checkout.md#recovery-and-retries).
+
+Instruct the payer to use one method, not both at once: the SDK cannot prevent external transfers. For blockchain evidence use `check_checkout(client, checkout)`; for balance payment use `check_internal_payment(client, saved_terms, invoice_id, environment=saved_environment)` (or async counterparts). Network, IDs, environment and terms must correspond to the same persisted order and application. Both checks require a settled payment and exact amount; ambiguous, mixed, incomplete evidence or overpayment does not authorize fulfillment. A signed webhook signals authoritative REST reconciliation. Never fulfill merely on a redirect, address, link, screenshot or Telegram message. Implement atomic fulfillment/deduplication in your own database.
+
+## Примеры / Examples
+
+These shared server-side functions are not called automatically. The application persists approved terms and order ID before the first write, and the provider ID after it. / Общие функции backend не вызываются автоматически. Приложение сохраняет согласованные условия и ID до записи и ID xRocket после неё.
+
+```python
+from dataclasses import replace
+from xrocket_pay.checkout import get_checkout_networks
+from xrocket_pay.invoice_options import (
+    invoice_payment_link, attach_payment_address, async_attach_payment_address,
+)
+
+def create_approved_invoice_once(client, saved_terms, trusted_metadata=None):
+    """Call only for the already-persisted approved order."""
+    return client.create_invoice(saved_terms.invoice_body(**(trusted_metadata or {})))
+
+def telegram_choice(client, trusted_invoice_response):
+    """Match the authenticated invoice response to your order before this call."""
+    return invoice_payment_link(trusted_invoice_response, environment=client.environment)
+
+def external_choice(client, saved_terms, invoice_id, selected_network):
+    if selected_network not in get_checkout_networks(client, asset=saved_terms.asset):
+        raise ValueError("Selected network is not advertised")
+    terms = replace(saved_terms, network=selected_network)
+    # Caller must serialize and reuse any previously persisted checkout first.
+    return attach_payment_address(client, terms, invoice_id)
+
+async def external_choice_async(async_client, saved_terms, invoice_id, selected_network):
+    from xrocket_pay.checkout import async_get_checkout_networks
+    if selected_network not in await async_get_checkout_networks(async_client, asset=saved_terms.asset):
+        raise ValueError("Selected network is not advertised")
+    terms = replace(saved_terms, network=selected_network)
+    return await async_attach_payment_address(async_client, terms, invoice_id)
+```
+
+`saved_terms` comes from `prepare_checkout` with pre-agreed exact price, a supported network, and stable client order ID. Never run `create_approved_invoice_once` again for an already issued invoice; save its result's ID and use the choice functions instead. / Условия создаёт `prepare_checkout`; не запускайте создание повторно, используйте сохранённый ID и функции выбора.
+
+## Sources / Первоисточники
 
 - [Current Pay REST API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
+- [Create invoice](https://docs.xrocket.exchange/api/pay/reference/http/invoice-controller-create-invoice)
 - [Create invoice payment address](https://docs.xrocket.exchange/api/pay/reference/http/invoice-payment-controller-create-invoice-payment-address)
 - [Invoice events and payment evidence](https://docs.xrocket.exchange/api/pay/webhooks/invoice)

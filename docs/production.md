@@ -1,51 +1,126 @@
-# Production integration checklist / Интеграция для production
+# Production integration / Интеграция в production
 
-This SDK covers the documented **Current Pay API v1.0.0**. It does not operate a merchant's business ledger or automatically transfer funds. Все изменения денежных состояний выполняются явными вызовами приложения, не в фоновых помощниках.
+[Русский](#русский) · [English](#english) · [Example / Пример](#example)
 
-## Responsibility boundary / Граница ответственности
+[SDK on PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) · Python 3.11+ · Current Pay API v1.0.0. This independent SDK is not affiliated with xRocket, and its tests do not guarantee that any given payment or network is available.
 
-The SDK owns HTTP serialization, response validation, documented provider status interpretation, decimal calculation, explicit request preparation, signature verification, pagination and safe diagnostics. It does not own customer profiles, order storage, account balances maintained by your business, scheduling, recovery across restarts, user messaging, automatic fulfillment/refunds or money movement policy. SDK helpers return facts and checked input data; they never grant service, allocate a customer balance, make financial decisions or choose a recipient for you. The integrating application decides what to do with every event and persists its own state.
+## Русский
 
-SDK отвечает за протокол xRocket, данные, проверки и подготовку вызовов. Приложение разработчика отвечает за своих клиентов, уведомления, учёт, базу, восстановление после рестарта и все действия с деньгами. Даже подтверждённая операция провайдера не заменяет сверку с вашим заказом.
+### Граница ответственности
 
-## 1. Checkout / Оплата услуги
+SDK предоставляет явные синхронные и асинхронные REST-вызовы, сериализацию, валидацию и диагностику, расчёты сумм, подготовку параметров, проверку подписи webhook, классификацию состояния, пагинацию и проверку полученных фактов. Он не ведёт вашу БД, не хранит клиентские балансы или заказы, не выдаёт услуги, не планирует автоматически уведомления, повторы, компенсации или переводы денег. Реальные записи в API происходят только при вызове соответствующего метода приложением. Владелец приложения отвечает за свои финансовые правила, выбор получателя, доступ к операциям, хранение и восстановление состояния.
 
-- Persist one order ID with its currency, agreed fixed gross amount, intended net amount if applicable, and environment before calling the API. Use the same unique `clientInvoiceId` for retries/reconciliation of that intended order.
-- Offer an official xRocket payment button or a blockchain address for that **same** invoice. Discover allowed assets/networks via `list_currencies(kind="crypto")`; never assume a network based on the asset name. For direct blockchain payment, show the API-returned asset/network/address, exact amount and actual expiry. Network address minimum is not always the invoice minimum.
-- Quote the fiat conversion before invoice creation, save the quoted rate and amount. Fee compensation is an explicit business choice; describe both what the customer pays and what the merchant expects to receive. Wallet/network sending fees are separate and may be unknown to this API.
-- An expired address is no longer an instruction to send. A replacement address or new invoice needs explicit order logic and reconciliation of the preceding intent; SDK must not silently create another order.
-- For an uncertain create outcome, retrieve by the original client ID before deciding on next action. Do not retry by changing the ID.
+### 1. Конфигурация и эксплуатация
 
-## 2. Reconciliation and user notifications / Сверка и уведомления
+- Установите опубликованный релиз; зафиксируйте проверенную версию для своего приложения, отдельно проверяйте обновления. Пакеты текущего релиза опубликованы в PyPI с provenance. Это подтверждает происхождение артефакта, но не гарантирует отсутствия дефектов.
+- Разделите testnet/production, используйте отдельные приложения и секреты. По умолчанию клиент обращается к testnet; для production явно передавайте `environment="production"`. Загружайте Bearer-токен из вашей защищённой конфигурации, не из браузера/клиентского JS. SDK не ищет самостоятельно .env и не получает ключи из окружения: параметры передаёт вызывающий код. `ClientConfig` — необязательный контейнер настроек, не сервер секретов.
+- Переиспользуйте один долгоживущий клиент в своём приложении, настройте timeout, ограничение размеров ответа и число повторов чтения; закрывайте клиент при остановке через контекстный менеджер или close/aclose. Синхронный клиент для синхронного приложения, AsyncXRocketPay для асинхронного. Импорт библиотеки не создаёт постоянного соединения или фоновых задач.
+- Автоматический bounded retry применяется к чтению при определённых сетевых/временных ошибках. Записи SDK не повторяет автоматически. Если сервер указывает Retry-After сверх допустимого ожидания, обработайте ошибку по правилам приложения, соблюдая ограничения провайдера.
+- Включайте [диагностику](logging.md) только в нужном logger; не записывайте реальные токены, заголовки, callback bodies и ссылки. При любых проблемах с утечкой см. [Security policy](../SECURITY.md).
 
-- Persist the invoice ID returned by xRocket. A screenshot, client redirect or button click is not proof of settlement.
-- Treat a verified webhook as a notification to read the current authenticated invoice and payment records. It can arrive out of order or more than once. Follow cursor pagination; an incomplete page is not proof of the total.
-- For fixed-price orders, compare **gross** confirmed amount with agreed price and verify the receipt currency, status and order ID. Compare **net** merchant amount with the separately agreed net amount only if a fee-inclusive price was explicitly quoted.
-- When the official evidence shows a confirmed underpayment, display the amount received and the exact outstanding amount. Do not request another transfer while a transaction is in flight, the record set is incomplete, the address has expired or it is unclear whether an additional transfer can be associated with the existing invoice. Contact support or use explicit merchant reconciliation in these cases.
-- If an amount exceeds the agreed total, retain evidence and require the merchant's separate overpayment/refund policy. No automated refund or second grant is implied.
-- Persist an application-specific “fulfilled” marker in the same database transaction as the service entitlement, using a unique order/invoice key. This is the merchant's responsibility, independent of webhook delivery deduplication.
-- For a payout, cheque, swap or withdrawal, preserve the original client ID or returned resource ID and reconcile the corresponding get/list endpoint after a network failure. A successful response may represent an operation still in progress. Never interpret a pending or unknown status as success or failure.
+### 2. Checkout / оплата услуги
 
-## 3. Webhooks and downtime / Доставка событий
+- До первого запроса сохраните стабильный уникальный ID заказа, согласованную gross-сумму и валюту, выбранное окружение, предполагаемый net при необходимости и согласованные условия. `make_client_id` и другие helpers в [identifiers](identifiers.md) помогают подготовить корреляцию, но не заменяют уникальные ключи БД.
+- Для одного заказа используйте один инвойс. Возможны официальная ссылка xRocket и адрес блокчейн-оплаты к этому же инвойсу. `invoice_payment_link` проверяет ссылку активного счёта; `attach_payment_address` — явная операция работы с существующим счётом. Не создавайте второй инвойс, чтобы предложить альтернативную оплату.
+- Получайте допустимые сети из `list_currencies(kind="crypto")` или `get_checkout_networks`. При отображении адреса покажите точные currency/network/address, цену, актуальный minimum и срок действия из API. Минимум блокчейн-адреса может отличаться от суммы счёта.
+- Для фиатной цены подготовьте расчёт через [pricing](pricing.md), зафиксируйте условия перед созданием счёта, отдельно сообщайте сумму пользователя и ожидаемую полученную сумму после комиссии. Комиссия внешнего кошелька/блокчейна может не быть известна xRocket Pay. Используйте Decimal или десятичные строки, не float. `prepare_checkout` чистая функция, никакой записи сама не создаёт.
+- Для повторного запуска после перезапуска храните возвращённый `Checkout.to_record()` в своей БД; `Checkout.from_record()` проверяет структуру, не подпись или подлинность записи. Храните trusted backend record, не принимайте его от пользователя. Истёкший адрес не используйте как инструкцию для дополнительного перевода. Возобновляйте только после сверки исходного инвойса.
+- Для ошибки создания с неизвестным результатом используйте исходный client ID для сверки; не меняйте идентификатор ради попытки «ещё раз». При получении нового адреса сериализуйте запросы на стороне своего приложения; после неясного результата не создавайте адрес повторно вслепую. Подробности и различия helper и raw API см. [checkout](checkout.md), [payment address](payment_address.md).
 
-- Verify HMAC signature over raw bytes and timestamp before accepting the event. Use a distinct webhook token, app-specific delivery IDs and persistent event storage. Keep secrets server-side, outside source archives. See `xrocket_pay.webhooks` and the isolated example receiver.
-- Respond successfully only after persisting verified delivery metadata or enqueueing durable work. Keep fulfillment idempotent even if the same invoice appears under distinct event IDs. Do not log full financial records or authorization headers.
-- xRocket may disable delivery for the entire application after repeated failed deliveries. On re-enabling delivery, only events created within the previous 48 hours are re-delivered; reconcile older outstanding resources explicitly. Set an application-side alert for prolonged delivery failures and see the [official delivery policy](https://docs.xrocket.exchange/api/pay/webhooks/delivery).
-- If a webhook is delayed or no longer available, periodically reconcile outstanding operations using documented read-only endpoints. Use bounded concurrency, respect retry-after, cursor pagination and terminal statuses. No continuous high-frequency polling or automatic writes are provided by the SDK.
-- Handle unknown event kinds/statuses permissively in storage but conservatively in financial decisions. Record safe context for investigation without exposing secrets.
+### 3. Сверка и уведомления
 
-## 4. Transfers, withdrawals and balances / Переводы и вывод
+- Сохранённые в БД ID, agreed amount, currency, окружение и идентичность заказа не должны исходить из произвольного клиента. Скриншот, редирект браузера, нажатие кнопки и подпись webhook сами не подтверждают полную оплату.
+- Для сверки прочитайте текущий счёт и полный набор записей платежей. SDK предоставляет `get_invoice_summary` / `async_get_invoice_summary` (сводка наблюдаемых данных, не признак того, что заказ оплачен), `check_checkout` / `async_check_checkout` для строго фиксированного on-chain checkout и `check_internal_payment` / `async_check_internal_payment` для оплаты с баланса. Выбирайте соответствующий helper, учитывайте определённые им условия. Указанная операция может быть частью отдельной бизнес-логики: result `verified=True` сам ничего не выдаёт.
+- Сопоставьте подтверждённую gross сумму с ценой, валюту, статус, заказ; net сравнивайте с согласованным минимумом, если он предусмотрен. Не складывайте величины разных валют и не учитывайте дважды aggregate payment и его отдельные транзакции.
+- Для подтверждённой недоплаты можно отобразить остаток через `underpayment_message`. Не просите отправить ещё деньги, если есть pending транзакция, неполные данные, истёкший адрес или неясно, принимает ли он доплату. Установление того, что тот же адрес можно использовать, требует свежей авторитетной проверки; SDK сам этого не решает. Для переплаты нужна отдельная политика приложения; нет автоматического refund.
+- Используйте уникальный ключ выдачи услуги в собственной БД, независимо от дедупликации доставки webhook. Переупорядочение уведомлений не должно ухудшать сохранённое состояние. Для внешних переводов и обменов используйте актуальный статус соответствующего ресурса; `swap.failed` требует ручной проверки, не окончательный отказ; `multi_cheque.error` может пройти и вернуться в active.
+- [Telegram formatters](telegram.md) готовят словарь отправки сообщения, но не отправляют его. Решения о получателе, повторной доставке, бизнес-уведомлениях и хранении принимает интегрирующее приложение.
 
-- Payouts to xRocket recipients and external blockchain withdrawal are separate operations. Discover eligible networks and quotes dynamically, including amount bounds, requested decimal precision, fee asset and available balances. Validate recipient/address and recipient-specific minimum externally. An advertised currency/network does not guarantee withdrawal permission.
-- Display exact amount, network, recipient, fees and estimated total debit for explicit confirmation. Use stable client IDs. The quote is not a guaranteed fee cap: revalidate before sending and compare the actual response.
-- Do not automatically replay state-changing requests, resend a batch after partial results, refund or sweep funds on network errors. Reconcile ambiguous results first. User-provided amounts are never silently rounded upward or truncated.
-- Use `Decimal` or decimal strings; no binary floating-point monetary arithmetic.
+### 4. Webhook и восстановление
 
-## 5. Runtime and release hygiene / Эксплуатация
+Проверяйте HMAC исходного тела до обработки. У каждого приложения свой webhook secret, не REST ключ. Надёжно сохраните доставку с уникальным (app, delivery ID), только после этого подтвердите HTTP 200. Не выполняйте финансовые запросы или медленную обработку до ACK. Настраивайте уведомления об ошибках и расписание собственных read-only сверок в своём приложении. После 84 неудачных попыток возможна пауза доставок всего приложения; после восстановления xRocket повторит сбойные события, созданные за предыдущие 48 часов, поэтому старые события восстанавливайте по REST. Истечение счёта не генерирует webhook. См. [webhook guide](webhooks.md).
 
-- Keep the production application configuration distinct from any testnet environment. Never include secret env files (`.env2`, `.env.production`, etc.) or runtime logs in source releases.
-- Reuse one long-lived client, configure connection/read timeouts, shut down cleanly, and use the async client for async servers. No permanent background network connections are established on import.
-- Test each documented operation with mocks and run controlled testnet integration. A successful mock is not proof of provider availability, and testnet behavior need not match production. A single real controlled payment is evidence of that scenario only, not a guarantee of every asset/network combination.
-- The API evolves: inspect the official schema and update the package when new operations become available. Verify application permissions before enabling financial functions.
+Ограничьте объём чтений, уважайте rate limits, обрабатывайте cursor next; незавершённый обход или нарушение бюджета не равно успешному завершению. SDK `iter_pages` и другие cursor helpers не являются снимком БД и не удаляют дубликаты записей. `collect_items` возвращает полученные данные после завершения обхода либо исключение, но при изменении серверных данных это не гарантия глобальной полноты. Для периодических сверок сами определяйте порядок и храните checkpoint/результаты; SDK не запускает polling после перезапуска.
 
-Official documentation: https://docs.xrocket.exchange/api/pay/reference/pay-rest-api ; https://docs.xrocket.exchange/api/pay/webhooks/invoice ; https://docs.xrocket.exchange/api/pay/webhooks/signature
+### 5. Выплаты, чеки, вывод и обмен
+
+- Трансфер через xRocket и внешняя блокчейн-выплата — разные действия. Проверяйте доступность валют/сетей, комиссию, допустимые суммы, доступный остаток и разрешения приложения. Наличие сети в каталоге не гарантирует возможность внешнего вывода. [Withdrawal preflight](withdrawals.md) и расчёт комиссии описывают предполагаемые условия, не блокируют курс, комиссию или баланс на сервере.
+- По возможности сохраняйте исходные client ID и provider ID. В успешной записи трансфера поле target — внутренний ID xRocket (не исходный Telegram ID); для ошибки массовой выплаты возвращается исходный target. Для каждой массовой выплаты храните собственный ID элемента, не перепутайте ID пакета и ID платежа. `plan_mass_payouts`/асинхронный вариант готовят план, `reconcile_mass_payouts` разбирает факты результата; ни один из этих helpers сам не выполняет трансфер.
+- `quote_swap` / `async_quote_swap` описывают оценку обмена, а не состоявшийся обмен. `find_swap_by_client_id` / async вариант ограниченно сверяют список по идентификатору, отсутствие найденной записи в рамках лимита не подтверждает, что обмен не был создан.
+- Для реального вызова покажите точные реквизиты, валюту, сеть, сумму и потенциальную комиссию, получите подтверждение в своём приложении. Не повторяйте автоматически неизвестные записи, массовые выплаты после частичного результата или возвраты. Не компенсируйте проблему отправки сообщения новой финансовой операцией.
+- Обрабатывайте устаревшие Current cheque endpoints по документации миграции, не путайте их со старым Legacy API. Наблюдайте актуальные возможности сервиса и при изменениях сверяйтесь с официальной спецификацией.
+
+### 6. Проверки перед выпуском
+
+Проведите свои интеграционные тесты на mock-транспорте и контролируемом testnet с собственным приложением. Testnet может отличаться от production по доступности сети, правилам, permissions и выводам. Тесты SDK и происхождение PyPI не обещают идеальную безопасность, отсутствие ошибок или безусловную совместимость всех монет и сетей. Проверьте конфигурацию, реальные ограничения сервиса и ваши собственные бизнес-процессы до включения денежных операций.
+
+## English
+
+### Responsibility boundary
+
+The SDK supplies explicit synchronous and asynchronous REST calls, serialization, validation and diagnostics, decimal calculations, request preparation, webhook signature verification, provider state classification, pagination and evidence checks. It does not own your database, customer balances or orders, grant services, schedule notifications, replay financial operations, compensate failures or move money in the background. API mutations only happen when the application explicitly calls the corresponding method. The integrator owns financial policies, recipient selection, authorization, persistence and restart recovery.
+
+### 1. Configuration and runtime
+
+- Install a published release and pin a tested version for your application. Review updates separately. Current release files on PyPI have provenance, which establishes artifact origin but does not guarantee freedom from defects.
+- Separate testnet and production apps/secrets. The client defaults to testnet; select production explicitly with `environment="production"`. Load the Bearer token from protected server-side configuration, never client/browser JS. The SDK does not search for environment files or implicitly fetch credentials: settings are supplied by the caller. Optional `ClientConfig` holds application settings; it is not a secrets service.
+- Reuse a long-lived client where practical; configure timeouts, response-size limits and read retry bounds. Close via its context manager or close/aclose when shutting down. Use XRocketPay in synchronous code and AsyncXRocketPay in an async application. Importing the SDK creates no persistent connection or background task.
+- Bounded automatic retries apply to reads after certain network/transient errors. The transport does not automatically retry writes. When the server's Retry-After exceeds the permitted wait, handle the error through your application's policy while respecting provider restrictions.
+- Enable [diagnostics](logging.md) for the SDK logger only as needed. Protect real keys, headers, callback bodies and payment links. For suspected leaks consult [Security policy](../SECURITY.md).
+
+### 2. Checkout
+
+- Persist a unique stable merchant order ID, agreed gross amount and currency, environment, intended minimum net amount if applicable and agreed terms before the first API call. `make_client_id` and other [identifier helpers](identifiers.md) prepare correlation IDs but do not replace database uniqueness enforcement.
+- Use one invoice per order. An official xRocket payment button and blockchain payment address can reference that **same** invoice. `invoice_payment_link` checks the active invoice link; `attach_payment_address` is an explicit write against an existing invoice. Do not create a second invoice solely to offer an alternate payment option.
+- Discover networks with `list_currencies(kind="crypto")` or `get_checkout_networks`. Show the API-returned currency, network, address, price, minimum and expiry. The blockchain-address minimum can differ from the invoice minimum.
+- For fiat pricing, calculate terms with the [pricing utilities](pricing.md), save the quote before creating the invoice, disclose both gross amount and estimated net receipt. A payer's wallet/network sending fee can be outside Pay API's knowledge. Use Decimal or decimal strings, never float for monetary arithmetic. `prepare_checkout` is pure; it creates no invoice by itself.
+- Persist returned `Checkout.to_record()` in your own trusted backend storage for restart recovery. `Checkout.from_record()` validates shape, not record authenticity. Never accept this record from a customer. An expired address is no longer an instruction to transfer funds. Reconcile the original invoice before renewal or replacement.
+- For an uncertain create outcome, look up the original client ID; do not change it to try again. Serialize address creation attempts in your application and never blindly recreate an address after an unknown outcome. See [checkout](checkout.md) and [payment addresses](payment_address.md) for helper contracts and raw endpoints.
+
+### 3. Reconciliation and notifications
+
+- Use trusted server-side order identity, amount, currency and environment; never trust a customer-provided record. A screenshot, client redirect, button tap and authenticated webhook alone do not prove full settlement.
+- Read the current invoice and the complete payment list. SDK provides `get_invoice_summary` / `async_get_invoice_summary` for observed payment facts (not an order-is-paid predicate), `check_checkout` / `async_check_checkout` for strict fixed-price on-chain checkout, and `check_internal_payment` / `async_check_internal_payment` for an internal balance payment. Choose the appropriate helper and account for its eligibility rules. A result with `verified=True` does not itself fulfill anything.
+- Match confirmed gross with the price; verify currency, status and your order binding. Compare net against any explicitly agreed minimum. Do not add distinct currencies or double-count an aggregate payment and its individual transactions.
+- `underpayment_message` may format a confirmed shortfall. Do not ask for more money when transactions are in flight, evidence is incomplete, the address is expired or it is uncertain whether that same address accepts an additional payment. Establish the latter with fresh authoritative evidence in your own application. Overpayments require a separate application policy; no automatic refund exists.
+- Enforce one durable fulfillment key in your own database separately from webhook delivery deduplication. Never regress stored state on a stale event. Use actual resource status for transfers and swaps; `swap.failed` means manual review, not final failure; a multi-cheque in error can become active again.
+- Optional [Telegram formatters](telegram.md) prepare message parameters but do not send. Recipient choice, resend decisions, business notifications and persistence belong to the integrating application.
+
+### 4. Webhooks and downtime recovery
+
+Verify the HMAC over raw body bytes before acting. Each app has a separate webhook secret, not the REST token. Commit each delivery durably under unique (app, delivery ID), then acknowledge HTTP 200. Keep financial requests and slow processing out of the receiving handler. Your application must own alerts and schedule read-only reconciliations. After 84 unsuccessful attempts, delivery for the entire app may pause; on resuming xRocket requeues failed events created within the previous 48 hours. Recover older periods from REST. Expiry itself generates no invoice webhook. See [webhook guide](webhooks.md).
+
+Bound reads, respect rate limits and follow cursor.next; incomplete traversal or a budget exception is not successful exhaustion. SDK `iter_pages` and related cursor helpers do not constitute a database snapshot or deduplicate records. `collect_items` returns the traversed items after completed traversal or raises; mutable server data can still prevent an exhaustive snapshot. The application owns checkpoints, scheduling and durable recovery; the SDK starts no polling after restart.
+
+### 5. Payouts, cheques, withdrawals and swaps
+
+- An in-platform xRocket payout and an external blockchain withdrawal are separate operations. Discover supported currencies/networks, fee estimates, allowed amounts, available balances and app permissions. A catalog entry does not guarantee external withdrawal availability. [Withdrawal preflight](withdrawals.md) and fee calculations estimate terms and do not reserve rates, fees or funds.
+- Persist client IDs and returned provider IDs where applicable. A successful payout's target is the resolved xRocket user ID, not the original Telegram ID; a failed mass-payout entry retains the original target. Assign per-entry correlation IDs, never confuse a batch identifier with an individual payment identifier. `plan_mass_payouts` and its async equivalent prepare a plan, `reconcile_mass_payouts` interprets results; these helpers do not perform payouts.
+- `quote_swap` / `async_quote_swap` provide an estimate, not completed exchange evidence. `find_swap_by_client_id` / its async counterpart inspect bounded lists. Not finding a record within a limit does not prove a swap was not created.
+- Disclose recipient, currency, network, exact amount and estimated fees; obtain confirmation in your own application for live financial actions. Never automatically replay ambiguous writes, whole partially successful batches or refunds. Do not issue a new transaction to compensate for a failed notification.
+- Follow the migration guide for deprecated Current cheque endpoints; these are not the old Legacy API. Observe current provider functionality and consult its official specification for changes.
+
+### 6. Pre-release checks
+
+Run your own mock-based integration tests and controlled testnet exercises with your own app. Testnet may differ from production in currencies, networks, permissions, quotas and withdrawal availability. SDK tests and PyPI provenance do not promise perfect security, freedom from defects, or support for every asset/network combination. Verify live provider constraints, application configuration and business workflows before enabling movement of money.
+
+## Example
+
+A local client configuration and a preparation-only checkout. No credentials, payment creation or external request. You must add persistent order handling before making explicit API calls.
+
+Локальные настройки и подготовка checkout без токенов, создания счёта и внешних запросов. До реального вызова приложение должно сохранить собственные данные заказа и авторизовать операцию.
+
+```python
+from xrocket_pay import ClientConfig, prepare_checkout
+
+settings = ClientConfig(environment="testnet", timeout=15, max_read_retries=1)
+assert "token" not in settings.safe_dict()
+
+terms = prepare_checkout(client_invoice_id="doc-order-1", amount="0.1",
+                         asset="USDT", network="TRX", expires_in_ms=600000)
+assert terms.invoice_body()["priceCurrency"] == "USDT"
+assert terms.public_details()["amount"] == "0.1"
+# Next, the application must persist the terms and decide whether to create an invoice.
+```
+
+Official API / Официальное API: [REST reference](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api) · [webhook overview](https://docs.xrocket.exchange/api/pay/webhooks) · [delivery](https://docs.xrocket.exchange/api/pay/webhooks/delivery) · [invoice event](https://docs.xrocket.exchange/api/pay/webhooks/invoice) · [payout event](https://docs.xrocket.exchange/api/pay/webhooks/payout) · [swap event](https://docs.xrocket.exchange/api/pay/webhooks/swap).

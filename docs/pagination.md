@@ -1,90 +1,159 @@
 # Cursor pagination / Постраничный обход
 
-**RU.** Для одной страницы оставьте обычный вызов `client.list_invoices(...)`:
-его поведение не менялось. Если нужны несколько страниц, импортируйте помощники
-из `xrocket_pay.pagination`. Они лишь читают данные, не создают переводов и
-не запускают таймеры. Курсор передаётся как параметр исходного GET-метода
-в том же клиенте, а не как адрес нового HTTP-запроса.
+## 1. Назначение / Purpose
 
-**EN.** Keep using the raw list method for a single page. These opt-in helpers
-walk the same authenticated GET method with fixed filters and an opaque cursor.
-They do not change the client, poll in the background or issue writes.
+**RU.** Для одной страницы оставьте обычный метод (`client.list_invoices(...)`).
+Необязательные helpers для нескольких страниц вызывают те же авторизованные
+GET-методы с фиксированными фильтрами и непрозрачным курсором.
+Курсор передаётся параметром, а не адресом нового HTTP-запроса. Они не
+выполняют записи, не создают переводов и не запускают фоновые таймеры.
+
+**EN.** For a single page, use the existing raw method
+(`client.list_invoices(...)`). The opt-in multi-page helpers call the same
+authenticated GET endpoint with fixed filters and an opaque cursor argument,
+never interpreted as a destination URL. They issue no writes, transfers,
+polling loops in the background or timers.
+
+## 2. Примеры / Examples
 
 ```python
 from xrocket_pay.pagination import (
-    iter_pages, async_collect_items, PaginationError, PaginationLimitError,
+    iter_pages, async_iter_pages, collect_items, async_collect_items,
+    PaginationError, PaginationLimitError,
 )
 
-# client: an open XRocketPay; async_client: an open AsyncXRocketPay.
-# Each call requests only the page currently needed / Без предзагрузки.
-for page in iter_pages(client, "list_invoices", status="paid", limit=50, max_pages=10):
-    for invoice in page.items:
-        print(invoice["id"])
-    # Save next_cursor yourself only after processing all rows, if desired.
-    # Курсор можно записать после обработки всей страницы.
+# Supply an existing open XRocketPay client / Открытый XRocketPay.
+def invoice_pages(client):
+    for page in iter_pages(client, "list_invoices", status="paid",
+                           limit=50, max_pages=10):
+        print(len(page.items))
+        # Persist records and the checkpoint only after processing all rows.
+        # Записывайте курсор только после обработки всей страницы.
 
-# Inside async def / Внутри async def:
-try:
-    payments = await async_collect_items(
-        async_client, "list_invoice_payments", invoice_id="your-invoice-id",
-        max_pages=20, max_items=1000,
-    )
-except PaginationLimitError:
-    # Not a complete list; choose bounds explicitly, or stream pages/checkpoint.
-    # Полнота не доказана: пересмотрите лимит или сохраняйте страницы.
-    raise
-except PaginationError:
-    # Malformed/inconsistent provider response, e.g. a repeated cursor.
-    # Ответ некорректен. Не считать пустым списком или подтверждением оплаты.
-    raise
+def collect_payments(client, invoice_id):
+    return collect_items(client, "list_invoice_payments", invoice_id=invoice_id,
+                         max_pages=20, max_items=1000)
+
+# Supply an existing AsyncXRocketPay / Открытый AsyncXRocketPay.
+async def async_invoice_pages(client):
+    async for page in async_iter_pages(client, "list_invoices", status="paid",
+                                      limit=50, max_pages=10):
+        print(len(page.items))
+
+async def async_collect_payments(client, invoice_id):
+    try:
+        return await async_collect_items(
+            client, "list_invoice_payments", invoice_id=invoice_id,
+            max_pages=20, max_items=1000,
+        )
+    except PaginationLimitError:
+        # Continuation or a page exceeded the budget / Лимит исчерпан.
+        raise
+    except PaginationError:
+        # Invalid or contradictory data / Некорректный ответ.
+        raise
 ```
 
-**API.** `iter_pages` / `async_iter_pages` yield `CursorPage(items, next_cursor,
-total)`. `items` is a tuple of unchanged record dictionaries.
-`collect_items` / `async_collect_items` return one list only on successful
-exhaustion. All four accept the list method’s Python keyword filters, plus
-`cursor=None`, `limit=100`, `max_pages=20`, `max_items=2000`. Use a positive
-integer for each bound. The helper uses a fixed page size of
-`min(limit, max_items)`, up to 1000 per page. An unknown filter is not ignored:
-the underlying SDK method rejects it. A known cursor may be passed to resume
-**the same endpoint and filters**. Never reuse another user’s or another
-query’s cursor. Budget counters start over on an explicit resume.
+**RU.** Итераторы `iter_pages` / `async_iter_pages` возвращают
+`CursorPage(items, next_cursor, total)`: items — кортеж исходных словарей
+записей. Помощники `collect_items` / `async_collect_items` возвращают один
+список только после успешного исчерпания итератора. Фильтры — именованные
+аргументы Python обычного list-метода; при запуске обхода они копируются.
+К ним добавляются `cursor=None`, `limit=100`, `max_pages=20`,
+`max_items=2000`. Все три числовых ограничения должны быть положительными
+целыми. В каждый запрос передаётся `min(limit, max_items)` (не выше 1000),
+при этом общий объём ограничен max_items; слишком большая страница
+отклоняется, а не обрезается. Неподдерживаемые фильтры отвергает исходный
+метод. Сохранившийся курсор можно передать для продолжения **того же**
+метода, приложения, окружения и фильтров. Счётчики ограничений начинаются
+заново при явном продолжении, прежний курсор не меняет запрос.
 
-**Конец и ошибки.** Конец подтверждён только при явном `pagination.next: null`.
-Пустая страница с новым курсором не завершает обход. Все списки, кроме
-платежей счёта, должны также вернуть целое неотрицательное `pagination.total`.
-Без стартового курсора конечная страница, чей `total` больше числа полученных
-записей, считается противоречивой. Формат строки и содержимое полей не заменяют
-отдельную проверку конкретного платежа. Цикл курсоров, неверный ответ или лимит
-не превращаются в «больше данных нет»; исходные ошибки транспорта и API также
-передаются вызывающему. При ручном выходе из итератора страницы уже могли быть
-обработаны: следующий курсор ненулевой означает, что продолжение ещё есть.
-Никаких запросов после остановки итерации не запускается.
+**EN.** `iter_pages` / `async_iter_pages` yield
+`CursorPage(items, next_cursor, total)`; items is a tuple of unchanged record
+dictionaries. `collect_items` / `async_collect_items` return one list only
+after successful exhaustion. Pass the original list method's Python keyword
+filters, which are copied at traversal start, plus `cursor=None`, `limit=100`,
+`max_pages=20`, `max_items=2000`. All three numeric bounds must be positive
+integers. Each request uses a fixed page size of `min(limit, max_items)`
+(up to 1000), and reaching the overall item budget stops further traversal.
+An oversized page is rejected rather than sliced. Unknown filters are
+rejected by the raw method. A saved cursor may resume **the same** method,
+app, environment and filters. An explicit resume resets budget counters;
+do not reuse cursors for another query or owner.
 
-**Logging / Логи.** `repr(page)` and `str(page)` show only a row count,
-the presence of a continuation cursor, and the reported total. Record contents
-and the cursor remain accessible intentionally but may be private. Do not log
-`page.items`, `page.next_cursor`, the result of `collect_items`, or a serialized
-page. / Содержимое строк и курсор доступны явно, но писать их в логи не следует.
+## 3. Ошибки, неполнота и данные / Errors, partial results and data
 
-**Consistency / Согласованность.** Данные не являются единым атомарным
-снимком. Записи (включая совпадающие ID) намеренно не удаляются:
-сделки могут изменяться между страницами; даже успешный обход не доказывает
-полноту истории или отсутствие платежа.
+**RU.** Только явно возвращённый `pagination.next: null` означает заявленный
+поставщиком конец списка. Пустая страница с новым курсором не завершает
+обход. Все методы, кроме платежей конкретного счёта, должны возвращать
+целое неотрицательное `pagination.total`; у списка платежей оно необязательно.
+При обходе от начала конечная страница, чей total больше числа наблюдённых
+записей, считается противоречивой (при продолжении с известного курсора
+total может охватывать всю историю). Неверные записи/формат, повтор
+курсора и противоречивые данные дают `PaginationError`, превышение
+заданных границ — `PaginationLimitError`. Исходные HTTP/API ошибки
+передаются вызывающему. Нельзя подавлять эти ошибки и выдавать частичную
+выборку за полную. Итератор может уже вернуть страницы до ошибки; при
+ручной остановке ненулевой next_cursor означает возможное продолжение.
+Ни один новый запрос не стартует после остановки итерации.
 
- Reaching a documented null cursor is not a transactional
-snapshot. Concurrent inserts/updates can cause repeats or gaps. Never treat
-the page count, a provider total, or the absence of an ID here as proof of
-non-payment. The traversal does not deduplicate equal records or equal IDs.
-Applications that fulfill orders should verify the immutable payment/order
-identity and handle repeat delivery on their side. SDK persistence across
-process restarts is intentionally out of scope.
+**EN.** Only explicit `pagination.next: null` denotes the provider's end of
+the traversal. An empty page with a new cursor does not end it. All list
+methods except invoice payments require a nonnegative integer
+`pagination.total`; that field is optional for invoice payments.
+A terminal page's total greater than the number of records observed from
+the beginning is treated as inconsistent (a resumed traversal may see
+only part of the full total). Invalid records/shape, repeated cursors and
+contradictory data raise `PaginationError`; exceeded bounds raise
+`PaginationLimitError`. Original HTTP/API failures propagate. Never
+suppress these errors and treat partial results as complete. An iterator
+can have yielded pages before an error; if stopped early, a non-null
+next_cursor indicates possible continuation. No request starts after
+iteration stops.
 
-**Разрешённые методы / Supported methods:** `list_invoices`,
-`list_invoice_payments`, `list_cheques` (deprecated Current endpoint),
-`list_personal_cheques`, `list_multi_cheques`, `list_payouts`,
-`list_withdrawals`, `list_swaps`. Discovery: `sorted(PAGINATED_ENDPOINTS)`.
-`list_currencies` and other non-cursor methods remain ordinary one-shot calls.
+**RU.** Ни полный обход, ни совпадение счётчиков не являются единым атомарным
+снимком данных. Обновления между страницами могут приводить к дубликатам
+или пробелам. Одинаковые записи, в том числе с совпадающими ID, намеренно
+не удаляются. Отсутствие ID не доказывает отсутствия платежа. Для выдачи
+услуги подтвердите конкретный платёж/заказ, проверяйте повторную доставку
+и ведите идемпотентный учёт в своей БД. SDK не хранит курсоры и бизнес-статусы
+между рестартами. `repr(page)` / `str(page)` выводят лишь число записей,
+наличие курсора и total. Не публикуйте данные page.items, page.next_cursor
+или результат collect_items и обычной сериализации: там могут быть
+личные сведения.
 
-[Current Pay OpenAPI](https://pay.api.xrocket.exchange/api/docs-json) ·
-[Bundled endpoint manifest](../src/xrocket_pay/endpoint_manifest.json)
+**EN.** Exhaustion and matching counters do not establish an atomic snapshot.
+Updates between pages may introduce duplicates or gaps. Identical records
+or identical IDs are deliberately not deduplicated. Absence of an ID is not
+proof that a payment did not occur. Verify the particular order/payment,
+handle repeat delivery and persist idempotent accounting in your own DB.
+The SDK does not retain cursors or business states across process restarts.
+`repr(page)` and `str(page)` show only a row count, cursor presence and total.
+Do not publish page.items, page.next_cursor, collect_items results or ordinary
+serialization because these can contain private information.
+
+## 4. Разрешённые методы / Supported methods
+
+`list_invoices`,
+`list_invoice_payments`,
+`list_cheques` (deprecated Current endpoint / устаревший метод Current),
+`list_personal_cheques`,
+`list_multi_cheques`,
+`list_payouts`,
+`list_withdrawals`,
+`list_swaps`.
+
+```python
+from xrocket_pay.pagination import PAGINATED_ENDPOINTS
+
+assert len(PAGINATED_ENDPOINTS) == 8
+print(sorted(PAGINATED_ENDPOINTS))
+```
+
+Only these documented cursor GET operations are supported; non-cursor methods
+(e.g. `list_currencies`) remain ordinary one-shot calls. /
+Поддерживаются только указанные GET с курсором; методы без курсора
+(например `list_currencies`) остаются обычными одностраничными вызовами.
+
+**Sources / Источники:** [Current REST API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api),
+[bundled endpoint manifest](../src/xrocket_pay/endpoint_manifest.json).

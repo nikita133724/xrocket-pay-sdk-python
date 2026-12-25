@@ -1,65 +1,93 @@
 # Merchant operation identifiers / Идентификаторы операций продавца
 
-The helpers are optional and perform no network calls. / Помощники необязательны, сетевых запросов нет.
+[Русский](#русский) · [English](#english) · [Соответствие API / API mapping](#соответствие-api--api-mapping) · [Примеры / Examples](#примеры--examples)
+
+## Русский
+
+Помощники `make_client_id`, `validate_client_id`, `client_id_field`, `client_id_payload`, `client_id_lookup` необязательны, не требуют токена и не вызывают API. Они помогают генерировать и хранить стабильный ID операции для сверки и защиты от повторных денежных действий. Сам ID не выполняет запрос и не гарантирует безопасность/идемпотентность любой операции.
+
+- `make_client_id(namespace, operation, reference, *, environment, prefix="xr")` возвращает открытый префикс, код ресурса и 160-битный отпечаток SHA-256 в Base32 нижнего регистра, максимум 48 ASCII-символов. В отпечаток входят версия формата, namespace, среда, код ресурса, префикс и точный reference.
+- Namespace — стабильная непустая метка отдельного приложения xRocket и организации/tenant (1–128 безопасных ASCII-символов нижнего регистра, начало с буквы/цифры; допустимы `._~-`). Префикс — 1–12 символов нижнего регистра (буквы/цифры/дефис, начало с буквы/цифры). Reference состоит из 1–4096 печатных ASCII-символов без пробелов, регистр учитывается. Среда строго `testnet` или `production`, они дают разные ID. Не меняйте эти значения ради повтора.
+- Для одного и того же ресурса и исходных значений ID воспроизводим. `payout` и `mass_payout_entry` имеют одинаковый код/пространство; аналогично `multi_cheque` и `deprecated_cheque`. Одинаковый reference при одинаковых остальных параметрах даёт тот же ID в каждой паре. Personal cheque независим. Используйте отдельный reference для **каждой предназначенной выплаты**, в том числе каждой записи batch.
+- Собственный ID тоже допустим: `validate_client_id(value)` проверяет консервативный формат SDK из 1–50 ASCII-символов (первый буквенно-цифровой, остальные буквенно-цифровые или `._~-`). Это не универсальный лимит xRocket; исходные REST-методы остаются доступны для других документированных ID. `client_id_field(kind)` возвращает имя поля API; `client_id_payload(kind, id)` — только одно поле JSON, не полноценное тело платёжного запроса.
+- `client_id_lookup(kind, id)` возвращает имя read-only REST-метода и словарь Python kwargs, а не вызывает его. Для swap прямого чтения по clientOrderId нет: функция выдаёт ValueError. Используйте сохранённый provider swap ID, ограниченное чтение списка или авторизованный вебхук.
+- SHA-256 — не шифрование, не авторизация; предсказуемые ссылки можно угадывать. Не включайте токены, пароли, chat IDs, email и личные данные в ID или исходные параметры. Используйте непрозрачный внутренний reference.
+
+### Надёжное использование в production
+
+1. До записи сохраните tenant/app, окружение, тип ресурса, client ID и неизменяемые параметры запроса; уникальность в пространстве провайдера проверяйте атомарно в БД. Сохраните возвращённый ID xRocket. Новый ID создаёт потенциально другую финансовую операцию, не «безопасный повтор».
+2. При неоднозначной ошибке или duplicate сверяйте уже существующую операцию через авторизованный REST: ID, сумму, актив, существенные условия и состояние. Для выплаты успешный ответ содержит resolved xRocket user ID, а не оригинальный Telegram ID; сопоставьте по сохранённому clientPayoutId или доверенному callback.payload, не сравнивайте разные ID. Дубликат ID сам по себе не доказывает совпадение исходного запроса или завершение. Не меняйте ID ради повторной попытки.
+3. Callback payload может содержать не секретную ссылку на заказ только там, где такой объект предусмотрен схемой, и не заменяет авторизацию. В вебхуке вывода нет clientWithdrawalId; используйте сохранённый withdrawalId либо ваш callback reference и подтвердите REST. У swap только общий вебхук приложения, отдельного callback у ресурса нет. Swap статус failed **не окончательный**: ждите сверки/конечного completed или cancelled; не создавайте новый swap.
+4. Проверяйте подпись вебхука, отдельно сохраняйте delivery ID, допускайте повтор и перестановку событий. Дедупликацию побочных эффектов по заказу/ресурсу делайте в вашей durable транзакции. Даже зная ID, клиент не получает права доступа к записи: проверяйте владельца/tenant, приложение и окружение.
+
+## English
+
+The optional helpers `make_client_id`, `validate_client_id`, `client_id_field`, `client_id_payload`, and `client_id_lookup` require no token and make no API calls. They help generate and maintain stable operation IDs for reconciliation and duplicate-write protection. An ID does not execute a request or guarantee idempotency/safety for every operation.
+
+- `make_client_id(namespace, operation, reference, *, environment, prefix="xr")` returns a public prefix, resource code and a 160-bit SHA-256 digest in lowercase Base32, at most 48 ASCII characters. The digest includes the encoding version, namespace, environment, resource code, prefix, and exact reference.
+- Namespace is a stable nonempty label for a separate xRocket app and merchant tenant (1–128 lowercase safe ASCII characters, starting with a letter/digit; `._~-` permitted). Prefix is 1–12 lowercase letters/digits/hyphens, starting with a letter/digit. Reference is 1–4096 printable non-space ASCII characters, case-sensitive. Environment must be `testnet` or `production`, which yield different IDs. Do not change these values to retry.
+- For the same resource and inputs, the ID is reproducible. `payout` and `mass_payout_entry` share a resource code/namespace; likewise `multi_cheque` and `deprecated_cheque`. An otherwise identical reference yields the same ID in each pair. Personal cheques are independent. Use a distinct reference for **each intended payout**, including every batch entry.
+- Your own ID can be used: `validate_client_id(value)` enforces a conservative 1–50-character ASCII SDK profile (first alphanumeric, then alphanumeric or `._~-`). This is not a universal xRocket limit; raw endpoints remain available for other documented valid identifiers. `client_id_field(kind)` returns the wire field name; `client_id_payload(kind, id)` returns only that one JSON field, not a complete payment request.
+- `client_id_lookup(kind, id)` returns a read-only REST method name and Python kwargs, without invoking it. There is no direct swap read by clientOrderId; the function raises ValueError for swap. Use the saved provider swap ID, a bounded list lookup or authenticated verified webhook.
+- SHA-256 is neither encryption nor authorization; predictable references can be guessed. Never include API keys, passwords, chat IDs, email or personal data in identifiers or generator inputs. Use an opaque merchant order reference.
+
+### Reliable production use
+
+1. Persist tenant/app, environment, resource kind, client ID and immutable request parameters before a write; enforce database uniqueness in the provider resource namespace. Store the returned provider ID. A new ID may create a different financial operation, not a safe retry.
+2. On ambiguity or duplicate, reconcile the original operation through authenticated REST: ID, amount, asset, material terms, and state. A successful payout returns a resolved xRocket user ID, not the original Telegram ID; match using persisted clientPayoutId or trusted callback.payload, not different IDs. A duplicate alone does not prove that the original request matches or settled. Never generate a new ID simply to retry.
+3. Callback payload may carry a nonsecret merchant reference only on resources that define it; it is not authorization. Withdrawal webhooks omit clientWithdrawalId; match the stored withdrawalId or your callback reference and verify REST. Swaps have application-level webhooks only, not a per-swap callback. Swap failed is **not terminal**; reconcile until completed or cancelled, do not initiate another swap.
+4. Verify webhook signatures, persist delivery IDs separately, allow delivery duplicates/reordering. Deduplicate order/resource effects in your own durable transaction. Knowledge of an ID does not authorize access: check owner/tenant, app and environment.
+
+## Соответствие API / API mapping
+
+| Operation kind / Тип | Request field / Поле запроса | Read/reconciliation / Сверка |
+|---|---|---|
+| invoice | clientInvoiceId | get_invoice(client_invoice_id=...) |
+| payout | clientPayoutId | get_payout(client_payout_id=...) |
+| mass_payout_entry | clientPayoutId | per entry / по записи: get_payout(client_payout_id=...) |
+| personal_cheque | clientChequeId | get_personal_cheque(client_cheque_id=...) |
+| multi_cheque | clientChequeId | get_multi_cheque(client_cheque_id=...) |
+| deprecated_cheque | clientChequeId | get_multi_cheque(client_cheque_id=...) |
+| withdrawal | clientWithdrawalId | get_withdrawal(client_withdrawal_id=...) |
+| swap | clientOrderId | get_swap(provider_id), list_swaps or verified webhook / без clientOrderId query |
+
+Legacy API and Exchange are separate and not covered here. The deprecated cheque is a deprecated resource **within Current**; migrate to personal or multi-cheques as appropriate. / Legacy API и Exchange здесь не поддерживаются; deprecated cheque — это старый ресурс именно Current. Переходите на personal или multi-cheque.
+
+## Примеры / Examples
+
+This block is pure and can be run without credentials or network. / Код ниже чистый: ключи и сеть не нужны.
 
 ```python
-from xrocket_pay.identifiers import make_client_id, client_id_payload, client_id_lookup
+from xrocket_pay.identifiers import (
+    make_client_id, validate_client_id, client_id_field,
+    client_id_payload, client_id_lookup,
+)
 
 order_id = make_client_id(
     "shop.tenant-a", "invoice", "order-2026-001",
     environment="testnet", prefix="checkout",
 )
-body = {
-    "priceAmount": "1.25", "priceCurrency": "USDT",
-    **client_id_payload("invoice", order_id),
-}
+assert validate_client_id(order_id) == order_id
+assert client_id_field("invoice") == "clientInvoiceId"
+body = {"priceAmount": "1.25", "priceCurrency": "USDT",
+        **client_id_payload("invoice", order_id)}
 method, kwargs = client_id_lookup("invoice", order_id)
-# Persist order_id and immutable body before submitting the request.
-# Сохраните order_id и неизменяемые параметры до отправки.
-# For reconciliation use the existing authenticated client:
-# existing_invoice = getattr(client, method)(**kwargs)
+assert method == "get_invoice" and kwargs == {"client_invoice_id": order_id}
+# Persist order_id + immutable body before submitting any approved write.
+
+single = make_client_id("shop.tenant-a", "payout", "payout-001", environment="testnet")
+batch_entry = make_client_id("shop.tenant-a", "mass_payout_entry", "payout-001",
+                             environment="testnet")
+assert single == batch_entry  # Shared provider namespace / общее пространство ID.
 ```
 
-The generated ID contains a public prefix, operation code and 160-bit SHA-256 digest encoded in lowercase Base32. Namespace, exact reference, operation, prefix, environment and encoding version are included in the hash. It is reproducible and at most 48 ASCII characters. A stable prefix up to 12 characters can identify a product or feature. Namespace must separate merchant tenants and xRocket applications. Keep it stable. Testnet and production produce different identifiers. References are case-sensitive; prefixes and namespaces are lower-case. Changing any input creates a new ID, not a retry. Preserve the issued ID and original operation parameters durably; do not generate a new ID after a timeout.
+When reconciling, use the matching authenticated read method (here `client.get_invoice(**kwargs)`), never create a new invoice merely because it was not immediately found. / При сверке вызовите подходящий read-only метод авторизованного клиента, здесь `client.get_invoice(**kwargs)`. Не создавайте другой счёт только потому, что предыдущий не сразу найден.
 
-Готовый ID имеет открытый префикс, код операции и 160-битный отпечаток SHA-256 в Base32. Длина не превышает 48 ASCII-символов. Для каждой организации и приложения задавайте отдельный стабильный namespace. Ссылка reference учитывает регистр. Префикс длиной до 12 символов позволяет различать продукты или сценарии. Изменение любого исходного значения создаёт другую операцию, а не повтор. Сохраняйте итоговый ID и параметры операции в постоянном хранилище до отправки. После таймаута не меняйте ID.
+## Sources / Первоисточники
 
-You may also supply your own stable ASCII ID. `validate_client_id` enforces a conservative 1–50-character SDK profile. This is not a universal provider limit; raw endpoint methods remain available for other documented valid identifiers. Never put passwords, API keys, chat IDs, emails or personal details in public prefixes or references. A hash is not encryption or authentication; predictable inputs can be guessed. Use an opaque merchant order reference, not personal data.
-
-Можно использовать свой устойчивый ID. `validate_client_id` проверяет консервативный формат SDK из 1–50 ASCII-символов; отдельные методы API могут допускать другие значения. SHA-256 не шифрует и не авторизует. Не включайте пароли, токены, личные данные в ID или исходные параметры генератора. Используйте непрозрачный идентификатор заказа.
-
-## Current Pay API mapping / Поля текущего Pay API
-
-| Kind | Request field | Reconciliation / Сверка |
-|---|---|---|
-| invoice | clientInvoiceId | get_invoice(client_invoice_id=...) |
-| payout | clientPayoutId | get_payout(client_payout_id=...) |
-| mass_payout_entry | clientPayoutId | per entry, get_payout(client_payout_id=...) |
-| personal_cheque | clientChequeId | get_personal_cheque(client_cheque_id=...) |
-| multi_cheque | clientChequeId | get_multi_cheque(client_cheque_id=...) |
-| deprecated_cheque | clientChequeId | get_multi_cheque(client_cheque_id=...) |
-| withdrawal | clientWithdrawalId | get_withdrawal(client_withdrawal_id=...) |
-| swap | clientOrderId | get_swap(provider_id), list_swaps or verified webhook; no clientOrderId query |
-
-Mass payout entries need a different reference for each intended payout. Their namespace is the same as individual payouts. Deprecated Current cheques and multi-cheques share their namespace; personal cheques are independent. Legacy API is not supported by these helpers. The swap ID is mandatory for creation but cannot be passed as a client-ID query to Get swap. Persist provider swap ID, or reconcile via bounded authenticated list lookup and signed webhook.
-
-Для каждой выплаты в массовом запросе требуется свой reference. Пространство ID совпадает с обычными выплатами. Устаревший Current cheque и multi-cheque используют общие ID, personal-cheque имеет отдельное пространство. Legacy не поддерживается. Для swap ID клиента обязателен при создании, но Get swap принимает только ID xRocket.
-
-## Production integration / Интеграция
-
-1. Save tenant, environment, operation kind, client ID and immutable request parameters before a write; enforce database uniqueness in the appropriate provider resource namespace. Store the returned provider ID too.
-2. On ambiguous failure or duplicate error, reconcile the original operation through authenticated REST. A duplicate is not proof that the original request matches; verify amount, asset, target/recipient, and other relevant immutable fields. Do not retry with a newly generated ID.
-3. Callback payload can carry a nonsecret order reference on endpoints whose schema defines callback. It is optional and is not authentication. Withdrawals omit clientWithdrawalId from webhooks: match the persisted provider withdrawalId or callback reference and verify authoritative REST. Swap events use application-level callback; don't invent a callback field.
-4. Verify webhook signatures, persist delivery IDs, deduplicate effects by merchant order / provider resource identity inside a durable transaction; multiple events may relate to one operation. Tenant-scoped authorized lookup is required even if someone knows an ID. Do not return private records solely by client ID.
-
-1. До отправки сохраните окружение, организацию, тип, ID и неизменяемые параметры запроса; уникальность обеспечьте в БД. Сохраните ответный ID xRocket.
-2. При неоднозначной ошибке или дубликате выполните сверку существующей операции через авторизованный REST, включая сумму, актив, получателя и другие существенные параметры. Новый ID создаёт новый запрос с отдельными последствиями.
-3. Callback payload может содержать не секретную ссылку на заказ. При выводах webhook не содержит clientWithdrawalId; сопоставьте withdrawalId или ссылку с подтверждёнными данными. Для swap используется webhook приложения, не поле callback запроса.
-4. Проверяйте подпись webhook и атомарно исключайте повторные побочные эффекты по идентификатору ресурса/заказа; ID доставки отдельно. ID не даёт прав доступа, проверяйте владельца на сервере.
-
-Official sources / Документация:
 - [REST and idempotency](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
 - [Cheque identifier namespaces](https://docs.xrocket.exchange/api/pay/migration-cheques)
+- [Payout events](https://docs.xrocket.exchange/api/pay/webhooks/payout)
 - [Withdrawal events](https://docs.xrocket.exchange/api/pay/webhooks/withdrawal)
 - [Swap events](https://docs.xrocket.exchange/api/pay/webhooks/swap)
 - [Webhooks](https://docs.xrocket.exchange/api/pay/webhooks)

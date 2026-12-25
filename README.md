@@ -1,182 +1,228 @@
 # xRocket Pay SDK (Python)
 
-Независимый лёгкий клиент для xRocket **Current Pay API v1.0.0**. / An independent, lightweight client for the current xRocket Pay API v1.0.0.
-Python 3.11+, HTTPX. No official affiliation with xRocket. / Неофициальная библиотека.
+**Independent, typed Python 3.11+ SDK for xRocket Current Pay API v1.0.0.** Version 0.4.0 exposes all 42 documented REST operations through matching synchronous and asynchronous clients. The sole runtime dependency is HTTPX.
 
-Полный набор из 42 документированных REST-операций Pay Current, синхронные и асинхронные клиенты, безопасные проверки и опциональные помощники. SDK не хранит данные клиентов и не совершает фоновых действий с деньгами. / The SDK exposes all 42 documented Current Pay REST operations, matching synchronous and asynchronous clients, and opt-in validation helpers. It never maintains customer state or moves funds in the background.
+**Независимый типизированный Python SDK для актуального xRocket Current Pay API v1.0.0.** Версия 0.4.0 охватывает все 42 документированные REST-операции через синхронный и асинхронный клиенты. Для работы нужны Python 3.11+ и HTTPX.
 
-[Changelog / История изменений](CHANGELOG.md) · [Security / Безопасность](SECURITY.md) · [PyPI](https://pypi.org/project/xrocket-pay-sdk/)
+[PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) · [GitHub release v0.4.0](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.0) · [Changelog / Изменения](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/CHANGELOG.md) · [Security / Безопасность](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/SECURITY.md)
 
-## Установка / Installation
+Not affiliated with or endorsed by xRocket. Current Pay API only: the deprecated Legacy API and the separate Exchange trading API are outside scope. The SDK has no merchant database, background payment jobs or mandatory Telegram bot.
 
-SDK опубликован на [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/). Обычная установка через pip — рекомендуемый способ. / The package is available on PyPI; use pip for the stable release.
+Неофициальная библиотека, не связанная с xRocket. Устаревший Legacy API и отдельный торговый Exchange API не входят в область SDK. В библиотеке нет БД продавца, фоновых денежных операций или обязательной привязки к Telegram-боту.
+
+## Installation / Установка
+
+Recommended installation of the published release / Рекомендуемая установка опубликованной версии:
 
 ```bash
 pip install xrocket-pay-sdk==0.4.0
-# latest published release / последняя опубликованная версия
-pip install --upgrade xrocket-pay-sdk
 ```
 
-Альтернативно из GitHub или для разработки / Alternatively, install a tagged source or develop locally:
+With a virtual environment activated, use `python -m pip` instead of `pip` if you need to select a specific Python interpreter. Verify the installed distribution without connecting to xRocket:
+
+Если нужно выбрать конкретный интерпретатор Python в активном виртуальном окружении, используйте `python -m pip` вместо `pip`. Проверка установленной версии не требует подключения к xRocket:
 
 ```bash
-# проверенный тег / verified release tag
-python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.0
-
-# после клонирования исходников / from local source
-python -m pip install .
-# для разработки / for development
-python -m pip install -e '.[dev]'
-# optional isolated TRON testnet lab only / только для лаборатории вывода
-# python -m pip install -e '.[dev,testnet]'
-python -m pytest
-```
-
-Current API, not the old Legacy API. Exchange trading API is a separate API and is not included. The default environment is testnet; use `environment="production"` **only** when integrating a real application.
-
-## CLI-справка / Local CLI reference
-
-After installation / После установки:
-
-```bash
+python -m xrocket_pay --version
 xrocket-pay --help
-python -m xrocket_pay --help
-xrocket-pay list
-xrocket-pay describe create_invoice
-xrocket-pay manifest
 ```
 
-The CLI describes documented methods and helper modules locally. It does not read tokens, start network requests or move funds. / CLI — локальная справка; доступ к API и секретам не нужен. See [CLI guide](docs/cli.md), [AI-readable reference](llms.txt) and [AI integration guide](docs/ai-integration.md).
+The PyPI distribution is called `xrocket-pay-sdk`, but the import name is `xrocket_pay`. You can optionally install the same release's tagged source from GitHub:
 
-## Быстрый старт / Quick start
+Имя пакета на PyPI — `xrocket-pay-sdk`, а имя при импорте — `xrocket_pay`. При необходимости можно установить исходники того же тега из GitHub:
 
-Public methods need no token. / Публичные методы не требуют токена.
+```bash
+python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.0
+```
+
+## Quick start / Быстрый старт
+
+### Public endpoints / Публичные методы
+
+The default environment is testnet. Public health, currency catalog and rates do not require a Pay API token. These example calls use the network, unlike the CLI.
+
+По умолчанию используется testnet. Проверка доступности API, каталог валют и курсы не требуют токена Pay API. В отличие от CLI, эти вызовы обращаются к сети.
 
 ```python
 from xrocket_pay import XRocketPay
 
 with XRocketPay() as pay:
-    print(pay.health())
-    currencies = pay.list_currencies()
+    health = pay.health()
+    currencies = pay.list_currencies(kind="crypto")
+    rates = pay.get_rates(base="RUB", assets=["USDT"])
 ```
 
-Authenticated calls use an application Bearer token. Never hard-code it. / Ключ приложения берите из переменных окружения, не храните в коде.
+Currency and network availability are determined by the current provider response. Do not hard-code universal lists of supported pairs.
+
+Доступность валют и сетей определяется текущим ответом провайдера. Не считайте фиксированный список пар универсальным.
+
+### Authenticated sync or async calls / Авторизованные синхронные или асинхронные вызовы
+
+Create an application in xRocket with API Version **Current** and use its REST Bearer token. A testnet token is valid only on testnet. The environment variable below is an example of application-owned configuration, not a required SDK variable. The package does not read `.env` files or credentials implicitly.
+
+В xRocket создайте приложение и убедитесь, что версия API — **Current**. Для закрытых методов нужен REST Bearer-токен именно этого приложения. Токен тестнета подходит только для testnet. Имя переменной ниже условное: источник настроек выбирает разработчик. SDK не читает `.env` или ключи неявно.
 
 ```python
 import os
-from xrocket_pay import XRocketPay
+from xrocket_pay import XRocketPay, AsyncXRocketPay
 
-with XRocketPay(os.environ["XROCKET_PAY_TOKEN"], environment="testnet") as pay:
-    balances = pay.get_balances()
+def read_balances():
+    with XRocketPay(
+        token=os.environ["MY_XROCKET_TESTNET_TOKEN"],
+        environment="testnet",
+    ) as pay:
+        return pay.get_balances()
+
+async def read_balances_async():
+    async with AsyncXRocketPay(
+        token=os.environ["MY_XROCKET_TESTNET_TOKEN"],
+        environment="testnet",
+    ) as pay:
+        return await pay.get_balances()
 ```
 
-You may also pass credentials from your own application's configuration. No particular environment variable name or Telegram ID is required by the core SDK; it does not read .env files on import. See [client configuration / Конфигурация](docs/config.md). Testnet fixture settings are separate.
+The methods have the same names in both clients. Reuse a long-lived client in real applications; close it using a context manager, `close()` or `await aclose()`. For production, explicitly set `environment="production"` and supply the correct application token from secure storage. For reusable settings, see [ClientConfig / Конфигурация](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/config.md).
 
-The async client has the same method names. / Асинхронный клиент использует те же имена методов.
+Имена методов одинаковы в обоих клиентах. В рабочем приложении переиспользуйте клиент и закрывайте его через контекстный менеджер, `close()` или `await aclose()`. Для production явно выберите `environment="production"` и передайте соответствующий токен из защищённого хранилища. Повторно используемые настройки описаны в руководстве ClientConfig выше.
 
-```python
-import asyncio
-from xrocket_pay import AsyncXRocketPay
+### Request and response types / Типы запросов и ответов
 
-async def main():
-    async with AsyncXRocketPay(environment="testnet") as pay:
-        print(await pay.health())
+REST method bodies use official JSON names such as `clientInvoiceId` and `priceAmount`; Python query arguments use names such as `client_invoice_id`. Request and response definitions are available in `xrocket_pay.types`. Values remain plain JSON structures, including unknown response fields. Use decimal strings or `decimal.Decimal` for amounts, never binary floats.
 
-asyncio.run(main())
+Тела запросов используют официальные имена JSON, например `clientInvoiceId` и `priceAmount`; аргументы Python для query-параметров имеют вид `client_invoice_id`. Типы находятся в `xrocket_pay.types`. Ответы остаются обычными JSON-совместимыми структурами с сохранением неизвестных полей. Для сумм используйте десятичные строки или `decimal.Decimal`, а не float.
+
+## Local reference / Локальная справка
+
+You can inspect all 42 REST operations and exported helper functions without a token or network connection. The reference is generated from the installed SDK's embedded endpoint manifest and actual Python signatures.
+
+Можно посмотреть все 42 REST-операции и функции-помощники без токена и интернета. Справка берёт контракт из манифеста установленного пакета, а сигнатуры — из фактического Python-кода.
+
+```bash
+xrocket-pay list
+xrocket-pay list --category invoices
+xrocket-pay describe create_invoice
+xrocket-pay helpers
+xrocket-pay describe FiatPricer.quote_with_fee
+xrocket-pay describe create_invoice --json
+xrocket-pay manifest
 ```
 
-## Функциональность / Coverage
+All commands are informational. No supplied method name is executed. See the [CLI guide / Справочник CLI](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/cli.md) and [AI integration guide / Интеграция с ИИ](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/ai-integration.md).
 
-- App information, health, balances, currencies and exchange rates.
-- Invoices: create, list, get, delete, payment records, payment address.
-- Personal, multi- and deprecated Current cheques: create, list, get, update, delete.
-- Payouts and mass payouts: create, list, get.
-- Withdrawals: create, list, get, quotas, withdrawal links.
-- Swaps: assets, route parameters, quotes, create, list and get.
-- Authenticated webhook signature verification and delivery ID extraction.
+Все команды информационные: указанное имя API-метода или помощника не запускается. Подробнее — в руководствах CLI и интеграции с ИИ по ссылкам выше.
 
-The API methods use the official JSON field names for request bodies (camelCase); list and lookup methods map Python keyword arguments to the official query parameters. Returned JSON is not wrapped into invented status objects.
+## Working with payments / Работа с оплатами
 
-Для денежных сумм используйте строки либо `decimal.Decimal`, а не числа с плавающей точкой. The transport serializes Decimal to exact strings; avoid floating-point amounts. Responses preserve decimal strings and unknown fields. Always check resource status: a successful HTTP request does not prove a payout or withdrawal has settled.
+### Fiat prices, crypto invoices and fees / Цена в фиате, счёт в крипте, комиссии
 
-## Рубли и криптовалютные счета / Fiat-priced crypto invoices
+`FiatPricer` and `AsyncFiatPricer` cache public exchange rates with a configurable TTL. The default 0.5% rate adjustment benefits the payer; it is not the application commission. Use `quote_with_fee(..., fee_mode="merchant_absorbs")` or `fee_mode="preserve_net"` when you need an explicit, app-specific fee calculation. This quote helper also needs authenticated app information.
 
-Use `FiatPricer` or `AsyncFiatPricer` with the **same long-lived client**. / Переиспользуйте один клиент и один кеш курсов.
+`FiatPricer` и `AsyncFiatPricer` кешируют публичные курсы с настраиваемым TTL. Корректировка курса по умолчанию на 0,5% сделана в пользу плательщика и не является комиссией приложения. При необходимости учесть комиссию приложения используйте `quote_with_fee` с режимом `merchant_absorbs` (комиссия за счёт продавца) или `preserve_net` (расчёт цены для целевой чистой суммы). Для расчёта с комиссией также нужно прочитать авторизованную информацию о приложении.
 
 ```python
 from xrocket_pay import XRocketPay, FiatPricer
 
-with XRocketPay(environment="testnet") as client:
-    pricer = FiatPricer(client, ttl_seconds=60, margin_percent="0.5")
+with XRocketPay(environment="testnet") as pay:
+    pricer = FiatPricer(pay, ttl_seconds=60, margin_percent="0.5")
     quote = pricer.quote("100", fiat="RUB", asset="USDT", places=6)
-    body = quote.invoice_body(client_invoice_id="your-order-id")
-    # Explicitly call authenticated client.create_invoice(body) when intended.
-    # Создание счёта — только явным вызовом.
+    body = quote.invoice_body(client_invoice_id="example-order-001")
+    # body is data only. / Только данные запроса.
 ```
 
-[Pricing helper, caching, rounding and examples / Курсы, кеш, округление](docs/pricing.md).
-The default 0.5% rate uplift benefits the payer. It does not change directly supplied crypto payments.
+Persist the agreed amount, currency, rate and expected net amount when applicable. Do not silently reprice an existing order. The authenticated method `create_invoice(body)` is a separate explicit operation, which the example does not call. See [pricing / Курсы и комиссии](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/pricing.md).
 
-## Оплата на адрес блокчейна / On-chain invoice payment
+Сохраняйте согласованные сумму, валюту, курс и при необходимости ожидаемую чистую сумму. Не меняйте цену существующего заказа автоматически. `create_invoice(body)` — отдельная явная авторизованная операция, которая не запускается в примере.
 
-The API can issue a payment address for a specific invoice and supported network. / Это адрес оплаты конкретного счёта, а не произвольный постоянный кошелёк приложения.
+### Fixed orders and payment methods / Фиксированные заказы и способ оплаты
 
-See [payment address example / Пример получения адреса](docs/payment_address.md). Choose the currency on the invoice; use the network identifier returned by `list_currencies()`. The response contains the actual currency, network, address, expiry and optional minimum.
+Use `prepare_checkout` to prepare terms locally. After saving the order reference, the application may explicitly create the invoice and its payment address with `create_checkout`, or create one invoice using the normal invoice endpoint, show the validated `invoice_payment_link` and attach the address to that **same** invoice using `attach_payment_address`. Async counterparts are provided.
 
-For a website service order with a fixed price, use the [fixed-price address checkout / checkout с фиксированной суммой](docs/checkout.md). It returns the amount, address, asset, network and expiry to display; verify the settled invoice and payment records on your server before granting the service. It never silently raises a price to match a network minimum. See [invoice payment options / один счёт, два способа оплаты](docs/invoice_options.md) for attaching an address to an existing invoice and a validated xRocket link.
-
-The pricing helper also supports explicit fee handling; see [pricing](docs/pricing.md). Never assume a fixed fee applies to all applications.
-
-## Вывод и идентификаторы / Withdrawal and merchant IDs
-
-See [withdrawal preflight / Проверка вывода](docs/withdrawals.md) for read-only quotes of supported network, minimum amount, fee, precision and available balance before a separately authorized withdrawal.
-
-See [merchant operation IDs / Идентификаторы операций](docs/identifiers.md) for deterministic namespace-based client IDs and official ID-field mapping. Persist operation intent and provider resource ID in your application, not in the SDK.
-
-For optional cursor traversal, see [pagination helpers](docs/pagination.md). For safe technical diagnostics see [logging](docs/logging.md). For signed webhook metadata and delivery recovery see [webhook guide](docs/webhooks.md).
-
-The SDK has no background tasks, permanent database, restart recovery, automatic payouts or refunds. The developer controls scheduling and durable business state. Safe read retries are bounded; money-moving writes are not replayed automatically.
-
-## Дополнительные API-помощники / API-derived helpers
-
-- [Mass payout preflight / Подготовка массовых выплат](docs/payouts.md): exact amounts, available balance and input/result reconciliation without sending a payout.
-- [Swap quote / Расчёт обмена](docs/swaps.md): current route and estimate, explicit exact-in/out request preparation and bounded lookup. An estimate does not reserve the price.
-- [Invoice payment summary / Сведения о платежах](docs/invoice_summary.md): report confirmed amounts by currency and observed payment states, without deciding service fulfillment.
-
-## Telegram: готовые карточки / Optional message cards
-
-Use the nine formatting helpers in `xrocket_pay.telegram` to obtain HTML text and optional inline keyboard JSON, without starting a bot or sending a message. The API client does not require Telegram.
+`prepare_checkout` подготавливает условия без сетевых обращений. После сохранения идентификатора заказа приложение может явно создать счёт и адрес через `create_checkout` либо создать один счёт обычным методом API, показать проверенную ссылку `invoice_payment_link` и подключить адрес для **того же счёта** через `attach_payment_address`. Есть асинхронные аналоги.
 
 ```python
-from xrocket_pay.telegram import invoice_message
-# invoice = existing authenticated API result
-# card = invoice_message(invoice, language="ru", environment="testnet")
-# Your Telegram framework sends **card to your verified recipient.
+from xrocket_pay import prepare_checkout
+
+# Illustrative network; use the current catalog in your application.
+# Пример сети; в приложении используйте актуальный каталог.
+terms = prepare_checkout(
+    client_invoice_id="example-order-002",
+    asset="USDT",
+    amount="0.1",
+    network="TRX",
+    expires_in_ms=3_600_000,
+)
+body = terms.invoice_body()
 ```
 
-The developer may use the returned DTO to construct completely custom cards instead. / Разработчик вправе использовать собственный текст и кнопки. [Telegram examples / Примеры](docs/telegram.md).
+A payment address belongs to an invoice, not to an arbitrary permanent application wallet. An address or a minimum from the API is not proof of settlement and does not permit increasing the agreed price. Persist the returned `Checkout.to_record()` in trusted server-side storage; restore with `Checkout.from_record(...)` and recheck the provider before granting paid service.
 
-## Безопасность / Safety
+Адрес создаётся для счёта, а не как произвольный постоянный кошелёк приложения. Сам адрес и указанный API минимум не подтверждают оплату и не разрешают повышать согласованную цену. Сохраняйте `Checkout.to_record()` в защищённом серверном хранилище, восстанавливайте через `Checkout.from_record(...)` и сверяйте состояние провайдера до выдачи услуги.
 
-The published wheel contains only SDK package files and metadata; synthetic tests and optional testnet tools are separate source-level materials, not installed functionality. / В установленной библиотеке нет тестовых стендов, аккаунтов или ключей; исходники содержат только отдельные обезличенные материалы для воспроизводимости. See [post-publication verification](docs/test_report.md) and [private vulnerability reporting](SECURITY.md).
+Use `check_checkout` / `async_check_checkout` for blockchain checkout and `check_internal_payment` / `async_check_internal_payment` for payment from an xRocket balance. You can report a confirmed underpayment; instruct the payer to send the remainder only after explicit confirmation that the same invoice still accepts additional funds. Overpayment, pending, expired, unknown and conflicting evidence require reconciliation. These helpers neither issue the service nor refund money.
 
-- Default to the sandbox. Never reuse the production token in testnet or the reverse.
-- Do not commit `.env*`, tokens, each user's financial data, or testnet replies containing secrets.
-- No automatic retries of state-changing calls. Retry of safe reads is bounded. An ambiguous timeout is not proof of failure; reconcile the original operation by its stable client ID and check the status before deciding whether to resend.
-- Use explicit client operation IDs where supported. Do not generate a different operation ID merely to retry a payment. Use a unique ID per intended operation.
-- Do not assume a created object is settled. Handle pending, finished, failed and future statuses according to the response and webhook.
-- Responses are read with a configurable size limit and identity compression policy. Never enable verbose HTTP logging or traceback-local dumps with real credentials.
-- Real withdrawals and payouts can be irreversible. Validate recipient, asset, amount and network at the application boundary. Check withdrawal quotas and precision: the service can truncate extra decimal places. Compare the returned amount/status; quoted fees are not a guaranteed server-side fee cap.
-- Verify webhooks before processing raw request content. Use a distinct webhook token and persist app-scoped delivery IDs atomically before acknowledgment. An in-memory set is not durable deduplication.
+Для оплаты по адресу используйте `check_checkout` / `async_check_checkout`, а для оплаты с баланса xRocket — `check_internal_payment` / `async_check_internal_payment`. О подтверждённой недоплате можно уведомить плательщика; просить доплату следует лишь при явной проверке, что тот же счёт всё ещё принимает дополнительный платёж. Переплата, ожидающие операции, истечение срока, неизвестные и противоречивые данные требуют сверки. Помощники не выдают услугу и не возвращают деньги.
 
-See [production integration checklist / интеграция в production](docs/production.md), [release checklist](docs/release.md) and [testnet instructions / тестнет](docs/testnet.md). A separate Telegram bot is not required for SDK tests. Human confirmation and an owned sandbox account may be needed for redemption, invoice payment or on-chain withdrawal scenarios.
+[Checkout / Проверка оплаты](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/checkout.md) · [Invoice payment options / Один счёт, два способа оплаты](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/invoice_options.md) · [Payment address / Адрес оплаты](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/payment_address.md)
 
-## Документация / References
+## API coverage and integration guides / Операции API и руководства
 
-Official sources, checked 2026-12-25:
-- https://docs.xrocket.exchange/api/pay/reference/pay-rest-api
-- https://docs.xrocket.exchange/api/pay/webhooks
-- https://docs.xrocket.exchange/api/pay/webhooks/signature
-- https://pay.api.testnet.xrocket.exchange/api/docs-json
+| Area / Область | What is included / Что доступно |
+|---|---|
+| Application / Приложение | Health, app info, balances, currency catalog, rates / Доступность API, приложение, баланс, валюты, курсы |
+| Invoices / Счета | Create, get, list, delete, payment records and addresses / Создание, получение, список, отмена, записи оплат, адреса |
+| Cheques / Чеки | Personal, multi and deprecated Current cheque methods / Персональные, мульти- и устаревшие чеки Current API |
+| Payouts / Трансферы | Single and mass payouts, status and lists / Одиночные и массовые выплаты, статусы и списки |
+| Withdrawals / Выводы | Network, quotas, creation, lookup, lists and links / Сети, лимиты, создание, сверка, списки и ссылки |
+| Swaps / Обмен | Asset discovery, route, estimate, creation, status and lists / Направления, лимиты, оценка, создание, статус и список |
+| Webhooks / Вебхуки | HMAC verification, raw event and typed routing metadata / Проверка HMAC, исходное событие, типизированные метаданные |
 
-This project is distributed under the MIT license. It is not affiliated with or endorsed by xRocket. No production service is modified or operated by this package's test suite.
+Optional helpers complement the low-level REST methods without owning application state / Опциональные помощники дополняют REST-методы, не владея состоянием приложения:
+
+- [Mass payout planning / Подготовка массовых выплат](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/payouts.md): `plan_mass_payouts`, `async_plan_mass_payouts`, `reconcile_mass_payouts`. Exact nominal requirement, available balance and per-entry reconciliation / Точные суммы, доступный баланс и сверка каждой записи.
+- [Withdrawal preflight / Проверка вывода](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/withdrawals.md): `quote_withdrawal`, `async_quote_withdrawal`. Network, minimum, fee asset, precision and available balance / Сеть, минимум, валюта комиссии, точность и доступные средства.
+- [Swap quote / Расчёт обмена](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/swaps.md): `quote_swap`, `async_quote_swap`, `find_swap_by_client_id`. Exact-in, exact-out, current limits and bounded reconciliation; estimate is not a reservation / Обе стороны расчёта, актуальные лимиты и ограниченная сверка; курс не фиксируется.
+- [Invoice payment summary / Сводка оплат](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/invoice_summary.md): `get_invoice_summary`, `async_get_invoice_summary`, `summarize_invoice_payments`. Observed gross and net totals by currency, no entitlement decision / Подтверждённые денежные данные по валютам, без решения о выдаче услуги.
+- [Identifier helper / Идентификаторы](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/identifiers.md): `make_client_id`, `client_id_field`, `client_id_payload`, `client_id_lookup`. Persist IDs before writes; reuse the original ID during reconciliation / Сохраняйте ID до изменения средств и используйте исходный ID при сверке.
+- [Pagination / Постраничное чтение](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/pagination.md): `iter_pages`, `async_iter_pages`, `collect_items`, `async_collect_items`. Bounded traversal without hidden polling / Ограниченный обход списков без скрытого опроса.
+- [Webhooks / Вебхуки](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/webhooks.md): `verify_webhook`, `verify_webhook_event`, `webhook_delivery_id`. Authenticate exact incoming bytes before processing; route and reconcile separately / Проверяйте исходные байты, затем маршрутизируйте событие и сверяйте отдельно.
+- [Telegram templates / Шаблоны Telegram](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/telegram.md): nine optional pure formatting helpers for HTML message text and inline buttons / Девять функций оформления HTML-сообщений и кнопок. No client or message sending / Без запуска клиента и отправки сообщений.
+- [Logging / Журналирование](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/logging.md): opt-in technical diagnostics / Необязательная безопасная техническая диагностика.
+
+## Production integration / Интеграция в рабочее приложение
+
+The SDK performs no background payment, polling, payout, refund, retry of unsafe writes, or persistence. It provides bounded retries for safe reads, configurable timeouts, response size limits and explicit request methods. Your application owns scheduling, secrets, transactional storage, authorization, idempotency and recovery.
+
+SDK не запускает денежные действия, опрос, выплаты, возвраты, повтор опасных записей или постоянное хранение в фоне. Предусмотрены ограниченные повторы безопасного чтения, тайм-ауты, лимит размера ответа и явные запросы. Расписание, секреты, транзакционное хранилище, разрешения, идемпотентность и восстановление остаются за приложением.
+
+- Persist an immutable intended operation ID, app/environment, approved amounts and returned provider IDs. An ambiguous timeout is not a failed payment. Reconcile the original operation before considering another call. / Сохраняйте неизменяемый ID операции, приложение, окружение, согласованные суммы и ID провайдера. Неизвестный результат тайм-аута не означает отказ. Сначала сверяйте исходную операцию.
+- HTTP success is not settlement. Check the resource's documented status and relevant evidence. A swap in `failed` needs manual review: only `completed` and `cancelled` are terminal. / Успешный HTTP-ответ не подтверждает завершение расчётов. Проверяйте статус и доказательства. `failed` у обмена означает ручную проверку; конечны `completed` и `cancelled`.
+- Use the dedicated webhook secret; keep it separate from the REST token. Atomically persist app-scoped delivery IDs and make fulfillment idempotent. / Секрет вебхука должен быть отдельным от REST-токена. Атомарно сохраняйте ID доставки в пределах приложения и исключайте повторную выдачу услуги.
+- Quotes are snapshots, not guarantees of price, network support, authorization or future fees. Validate exact recipient, address, asset, network and approved amount before financial writes. / Оценка — снимок, а не гарантия цены, сети, разрешения или будущей комиссии. Перед денежной записью проверяйте получателя, адрес, валюту, сеть и согласованную сумму.
+- Never commit credential files or personal payment records, log raw HTTP bodies or dump traceback locals containing secrets. Use private security reporting. / Не публикуйте секреты и личные платёжные данные, не записывайте сырые тела HTTP и локальные переменные traceback с секретами. Сообщайте о проблемах безопасности приватно.
+
+Normal SDK method failures use `XRocketError` subclasses: `APIError`, `TransportError`, `ProtocolError`, `AuthenticationError`. Inspect the documented problem type on `APIError.type` and the real HTTP status on `APIError.status_code`; respect `retry_after`. Where present, `ambiguous=True` means the outcome may be unknown. Helper validation errors may also be `ValueError` or dedicated helper exceptions. Never log the entire provider error object or assume a retry is safe from HTTP status alone.
+
+Ошибки обычных запросов представлены наследниками `XRocketError`: `APIError`, `TransportError`, `ProtocolError`, `AuthenticationError`. Тип ошибки провайдера доступен в `APIError.type`, фактический HTTP-статус — в `APIError.status_code`; учитывайте `retry_after`. При наличии `ambiguous=True` результат операции может быть неизвестен. Проверки помощников могут вернуть `ValueError` или специализированные исключения. Не записывайте полный объект ошибки и не определяйте безопасность повтора только по HTTP-коду.
+
+See the [production checklist / Чек-лист production](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/production.md), [configuration / Настройки](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/config.md), [test report / Проверенные сценарии](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/test_report.md) and [testnet guide / Тестнет](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/testnet.md). Offline mock coverage is not proof that each currency/network combination works in an enabled production application.
+
+Офлайн-тесты не доказывают, что каждая пара валюта/сеть доступна в конкретном production-приложении; проверенные сценарии и ограничения указаны в отчёте.
+
+## Development and references / Разработка и источники
+
+For repository contributors only / Только для работы с исходниками:
+
+```bash
+python -m pip install -e '.[dev]'
+python -m pytest
+```
+
+The source distribution's optional isolated testnet lab has separate requirements; installing the core SDK does not install those tools or require access to any test account. See the [release checklist / Проверка публикации](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/release.md). Do not run live tests against real funds.
+
+Отдельный исходный стенд тестнета имеет свои зависимости; для основного SDK они и доступ к тестовым аккаунтам не нужны. Не запускайте живые тесты с реальными средствами.
+
+- [Official Current Pay API / Официальный REST API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
+- [Official webhook documentation / Вебхуки](https://docs.xrocket.exchange/api/pay/webhooks)
+- [Webhook signature / Подпись](https://docs.xrocket.exchange/api/pay/webhooks/signature)
+- [Machine-readable SDK reference / Справка для ИИ](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/llms.txt)
+- [License / Лицензия MIT](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/LICENSE)

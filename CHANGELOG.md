@@ -1,17 +1,44 @@
-# Changelog
+# Changelog / История изменений
 
 This project tracks the documented xRocket Pay Current API. Version numbers describe the SDK itself, not the provider's API version. The package is independent and under MIT license.
 
-## 0.4.0
+Проект ориентирован на документированный xRocket Pay Current API. Номера версий относятся к SDK, а не к версии API поставщика. Пакет независимый, распространяется по лицензии MIT.
+
+## 0.4.0 — 2026-12-25
+
+Published on [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) and [GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.0).
+
+Опубликовано в [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/) и на [GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.0).
+
+```bash
+python -m pip install xrocket-pay-sdk==0.4.0
+```
+
+**English**
 
 - Strengthen response/request correlation for monetary operations and keep testnet/production selection fixed for the lifetime of a client.
+- Validate withdrawal confirmation links. Add filtered deprecation and sunset diagnostics for deprecated cheque endpoints.
 - Expand fixed-price checkout with documented optional invoice fields, keeping the quoted amount and order identity immutable.
 - Offer read-only swap and payout preflight helpers and invoice payment summaries; execution and merchant accounting remain explicit application responsibilities.
 - Clarify documented webhook status finality, including manual-review states. Unknown statuses never imply a successful operation.
 - Keep keys, customer data and raw financial payloads out of SDK technical diagnostics.
-- Final offline suite passed 1331 tests and 407 subtests.
+- Final offline suite passed 1331 tests and 407 subtests. The published PyPI source archive passed the same suite, and GitHub CI passed Python 3.11–3.14.
+- Verified fresh installation from both PyPI and the GitHub tag, CLI, package metadata and dependencies. See [the verification report](docs/test_report.md) for precise coverage and the limitations of dependency/static security checks.
+
+**Русский**
+
+- Усилено сопоставление ответа с исходным запросом денежных операций. Выбранное testnet/production остаётся неизменным на протяжении всей жизни клиента.
+- Проверяются ссылки подтверждения вывода. Добавлена отфильтрованная диагностика deprecation и sunset для устаревающих методов чеков.
+- Фиксированный checkout расширен документированными необязательными полями счёта; согласованная сумма и идентификатор заказа остаются неизменными.
+- Добавлены предварительные проверки обменов и выплат только на чтение и сводки платежей по счетам. Выполнение денежных операций и учёт продавца остаются явной ответственностью приложения.
+- Уточнена финальность документированных статусов вебхуков, включая состояния, требующие ручной проверки. Неизвестный статус не означает успешную операцию.
+- Техническая диагностика SDK не включает ключи, данные клиентов и необработанные финансовые ответы.
+- Финальная офлайн-проверка: 1331 тест и 407 подтестов пройдены. Опубликованный исходный архив PyPI прошёл тот же набор, GitHub CI — Python 3.11–3.14.
+- Проверены чистая установка из PyPI и тега GitHub, CLI, метаданные пакета и зависимости. Точный объём проверок и ограничения аудита зависимостей/статического анализа описаны в [отчёте](docs/test_report.md).
 
 ## 0.3.0
+
+**English**
 
 - Add local command-line reference, all 42 API signatures, machine-readable manifest and AI integration reference.
 - Improve checkout reconciliation with bounded pagination, internal payment verification and server-side record serialization.
@@ -20,15 +47,41 @@ This project tracks the documented xRocket Pay Current API. Version numbers desc
 - Strengthen mass payout response identity checks and reject duplicate JSON keys.
 - Offline suite passed 992 tests and 407 subtests. Installed the wheel in a fresh environment and checked CLI.
 
+**Русский**
+
+- Добавлены локальный справочник командной строки, сигнатуры всех 42 API-операций, машиночитаемый манифест и руководство для интеграции с ИИ.
+- Улучшена сверка checkout: ограниченная пагинация, проверка оплаты из внутреннего баланса и серверная сериализация записи.
+- Один счёт может иметь проверенную официальную ссылку и прямой адрес оплаты.
+- Добавлены неизменяемая конфигурация клиента, ограниченные курсорные помощники, безопасное добровольное техническое логирование и типизированные метаданные проверенных вебхуков.
+- Усилена проверка идентификаторов ответов массовых выплат и отклонение повторных JSON-ключей.
+- Офлайн пройдены 992 теста и 407 подтестов. Wheel установлен в чистое окружение, CLI проверен.
+
 ## 0.2.0
+
+**English**
 
 - Add fixed-price checkout with network discovery, exact amount and fee controls, payment verification and underpayment notification.
 - Add withdrawal preflight for asset/network minimum, precision, fee and available balance.
 - Add deterministic merchant operation identifiers and callback correlation guidance.
 - Offline suite passed 576 tests and 407 subtests. Controlled real GRAM/TON receipt and withdrawal were verified.
 
+**Русский**
+
+- Добавлен фиксированный checkout с определением доступных сетей, точной суммой и контролем комиссии, проверкой оплаты и уведомлением о недоплате.
+- Добавлена предварительная проверка вывода: минимальная сумма актива/сети, точность, комиссия и доступный баланс.
+- Добавлены детерминированные идентификаторы операций продавца и руководство по сопоставлению callback.
+- Офлайн пройдены 576 тестов и 407 подтестов. Отдельно проверены согласованные контрольные реальные зачисление и вывод GRAM/TON.
+
 ## 0.1.0
+
+**English**
 
 - Independent sync and async HTTPX clients for all 42 documented Current Pay REST operations.
 - Decimal monetary values, application fees and pricing cache, signed webhook verification, optional Telegram formatting, testnet fixture tools and typed schemas.
 - Offline suite passed 440 tests and 407 subtests. Controlled sandbox operations and signed webhook delivery were verified.
+
+**Русский**
+
+- Независимые синхронные и асинхронные HTTPX-клиенты для всех 42 документированных REST-операций Current Pay.
+- Денежные значения Decimal, комиссии приложения, кэширование курсов, проверка подписанных вебхуков, необязательное оформление сообщений Telegram, инструменты testnet-стенда и типизированные схемы.
+- Офлайн пройдены 440 тестов и 407 подтестов. Проверены контролируемые тестнет-операции и доставка подписанных вебхуков.

@@ -1,226 +1,207 @@
 # Website checkout / Оплата на сайте
 
+[Русский](#русский) · [English](#english) · [Примеры / Examples](#примеры--examples) · [Адрес существующего счёта / Existing invoice](invoice_options.md) · [Сводка платежей / Payment summary](invoice_summary.md)
+
 ## Русский
 
-SDK поддерживает два явных варианта оплаты фиксированной цены:
+### Для чего подходит
 
-1. Обычная ссылка xRocket/Telegram, полученная при вызове `create_invoice`.
-2. Внешний кошелёк: счёт + адрес xRocket для конкретной криптовалюты и сети. Адрес принадлежит процессору, не SDK. Не переводите средства на иной адрес и не преобразуйте его в произвольную ссылку.
+Этот помощник выпускает **один фиксированный криптовалютный счёт на один платёж** и один адрес для внешнего кошелька. Он подходит для заказа товара/услуги с заранее согласованной ценой; открытые суммы (`minPayment`), многоразовые счета и отдельные валюты цены/выплаты доступны через самостоятельные REST-методы, а для отчёта по ним используйте [сводку платежей](invoice_summary.md). Оплату из баланса xRocket проверяйте отдельно. Если счёт уже создан для оплаты через Telegram, не создавайте новый: [подключите адрес существующего счёта](invoice_options.md).
 
-Для одного заказа создавайте **один** фиксированный счёт. Ссылка и адрес могут относиться к тому же счёту; не создавайте два только для выбора способа оплаты. Нельзя считать оплатой открытие ссылки, страницу успеха, запрос с фронтенда или создание адреса.
+SDK устанавливается из PyPI: `python -m pip install xrocket-pay-sdk`. Используйте `XRocketPay` или `AsyncXRocketPay` в доверенном backend, с токеном нужного приложения, средой `testnet` или `production` (по умолчанию testnet). Не используйте реальные средства для счёта testnet. SDK не хранит ключи, базу заказов, не выдает товары, не посылает уведомления и не производит дополнительный платёж или возврат сам.
 
-### Подготовить сумму и показать клиенту
+### Подготовка и согласование цены
 
-```python
-from xrocket_pay.checkout import get_checkout_networks, prepare_checkout, create_checkout, check_checkout
-from xrocket_pay.pricing import FiatPricer
+1. Получите актуальные сети выбранной монеты через `get_checkout_networks(client, asset=...)` или асинхронный аналог. Покажите варианты покупателю, не угадывайте сеть по названию монеты.
+2. `prepare_checkout` принимает точную криптосумму строкой/Decimal и `asset`, либо `FiatQuote`/`FeeQuote`; требуется стабильный `client_invoice_id`, согласованная сеть и положительное `expires_in_ms` в миллисекундах. Суммы не передавайте float. Для устойчивых ID см. [идентификаторы](identifiers.md).
+3. `FiatPricer.quote_with_fee` получает курс и комиссию приложения, с кэшем. Режим `merchant_absorbs` оставляет цену клиента неизменной; `preserve_net` увеличивает сумму к оплате, чтобы по расчёту осталось не меньше базовой цены. В последнем случае SDK сохраняет порог поступления `expected_net`; можно задать дополнительный минимум явно. Согласуйте режим до оплаты. Фактическое поступление зависит от процессора; расчёт не гарантия.
+4. `terms.public_details()` показывает согласованные сумму, сеть, оценки комиссии и чистого поступления. Комиссия сети/кошелька, которую покупателю отдельно показывает его кошелёк, SDK не известна (`wallet_network_fee=None`): это не нулевая комиссия. Сумма, поступившая на адрес, должна соответствовать счёту после учёта возможных удержаний кошелька.
+5. Сохраните точные исходные условия, ID заказа и среду в своей БД **до** отправки запроса, получите подтверждение покупателя и сериализуйте запросы на тот же заказ. Не пересчитывайте цену автоматически после согласования при движении курса.
 
-# Authenticated client lives only in the backend.
-# Use the same app and environment throughout the order.
-networks = get_checkout_networks(client, asset="USDT")  # public API catalog
-# Display these network choices and wait for the user's selection.
+### Выпуск счёта и адреса
 
-p = FiatPricer(client)
-price = p.quote_with_fee("100", fiat="RUB", asset="USDT", places=6,
-                         fee_mode="merchant_absorbs")  # or preserve_net when disclosed
-terms = prepare_checkout(client_invoice_id=order_id, amount=price,
-                         network=selected_network, expires_in_ms=30 * 60 * 1000)
-print(terms.public_details())   # Show before confirmation.
-# Persist terms/order_id durably and obtain buyer confirmation before submitting.
-```
+`create_checkout(client, terms, ...)` (или `await async_create_checkout(...)`) сначала повторно читает каталог, затем выполняет `POST /api/v1/invoices` с `priceAmount`, `numPayments=1`, одинаковыми `priceCurrency`, `payoutCurrency` и одним кодом `payCurrencies`, конечным сроком и сохранённым `clientInvoiceId`. `minPayment` не передается. Сверив ответ, вызывает необязательный `on_invoice_created(info)` до запроса адреса; callback должен записать `info.invoice_id`, `info.client_invoice_id` и `info.environment` в вашу БД (в async он асинхронный). Если запись не удалась, SDK останавливается. Потом выполняется один `POST /api/v1/invoices/payments/address` с `invoiceId` и телом `{"payNetwork": ...}`.
 
-Если цена сразу в криптовалюте, передайте `asset="USDT", amount="0.1"` в `prepare_checkout`. Если уже получили `FiatQuote` или `FeeQuote`, передайте её как `amount`: фиксированная итоговая криптосумма сохранится. Для `FeeQuote` видны исходная сумма, комиссия получения, итоговая оплата и ожидаемое поступление. Комиссия сети/кошелька, которую покупателю отдельно показывает его кошелёк, SDK не известна (`wallet_network_fee=None`): её нельзя считать нулевой или включать в расчёт произвольным числом. Отправляемая **сумма** должна соответствовать счёту после учёта возможных удержаний при выводе из кошелька.
+SDK проверяет соответствие суммы и валюты счёта/ID, статус active, сеть, валюту и форму адреса, сроки обоих объектов и возвращённый `minAmount` (если есть). Если минимум больше цены, `CheckoutError.reason == "network_minimum_exceeds_price"`, `minimum` содержит минимум: SDK не меняет цену и не создаёт другой счёт. Отсутствие `minAmount` не доказывает нулевого минимума. После успеха сохраните `Checkout` и возвращайте покупателю только необходимые поля `public_details()`. Эффективный срок равен более раннему из срока счёта и адреса. Поле `status` этого представления относится к сроку показа, а не к факту оплаты; адрес отображайте экранированным текстом, а не произвольным URL/HTML.
 
-`merchant_absorbs` оставляет цену клиента неизменной; `preserve_net` увеличивает сумму к оплате, чтобы по расчёту осталось не меньше согласованной базовой цены. Требование к подтверждённому чистому поступлению при этом сохраняется как `expected_net`. Можно задать дополнительный минимум явно. Счёт не пересчитывается после согласования заказа даже при изменении курса/комиссии.
+### Дополнительные поля счёта
 
-### Выпустить именно один счёт и один адрес
+У `terms.invoice_body(...)`, `create_checkout(client, terms, ...)` и `async_create_checkout(client, terms, ...)` одинаковые необязательные именованные аргументы:
 
-```python
-def checkpoint(info):
-    # Store info.invoice_id + info.client_invoice_id + environment atomically.
-    # This is your own durable DB operation, not a second API call.
-    store_created_invoice(info)
+- `description` — описание, до 1000 символов.
+- `callback={"callbackUrl": ..., "payload": {...}}` — индивидуальный URL вебхука (до 500 символов) может переопределять общий URL приложения, payload — объект JSON.
+- `url={"successUrl": ..., "cancelUrl": ...}` — URL перенаправления (до 500 символов каждый).
+- `customer` — объект с необязательными `id`, `email`, `telegramId`, `telegramUsername` (без @), все значения строки. Передавайте только необходимые сведения.
+- `data` — произвольный объект JSON. `callback.payload` и `data` — независимые объекты не более 4096 байт UTF-8 каждый, текстовые ключи, обычные JSON-значения; точные десятичные значения при необходимости передавайте строкой.
+- `platform_id` — поле API `platformId`; указывайте только если идентификатор предоставил xRocket.
 
-checkout = create_checkout(client, terms, on_invoice_created=checkpoint)
-# At first persist Checkout and order mapping server-side.
-store_checkout(checkout)
-print(checkout.public_details())  # address, amount, network, expiry and fee estimate
-```
+Перед запросом (в async до первого await) данные копируются и проверяются. Неизвестные вложенные DTO-поля, недопустимые типы, циклические, неограниченные или невалидные JSON-данные отклоняются до первого запроса. Допустимость конкретных URL и бизнес-ограничения проверяет xRocket; выбирайте только доверенные backend адреса, не принимайте произвольные callback/redirect/customer из браузера. Цена, валюта и ID не могут быть изменены этими опциями. Метаданные не сохраняются в `CheckoutTerms`/`Checkout`, не входят в `public_details()` или `to_record()`; храните их отдельно в своей БД. Редирект не подтверждает оплату.
 
-Сначала SDK повторно проверяет публичный каталог `list_currencies(kind="crypto")`: выбранная монета действительно поддерживает указанную сеть. Только затем выполняется `POST /api/v1/invoices` с `priceAmount`, **без** `minPayment`, `numPayments=1`, с одинаковыми `priceCurrency`, `payoutCurrency` и единственным кодом `payCurrencies`. После проверки возвращённого счёта вызывается `POST /api/v1/invoices/payments/address?invoiceId=…` с `payNetwork`. SDK проверяет валюту, сеть, безопасную форму адреса, срок действия обоих объектов и при наличии `minAmount` проверяет, не превышает ли он фиксированную сумму. Если `minAmount` не указан, это неизвестное ограничение, не нулевая гарантия. Если минимальная сумма оказалась выше фиксированной цены, `CheckoutError.reason == "network_minimum_exceeds_price"`, `minimum` содержит указанную минимальную сумму; цена **не** меняется и повторный счёт не выпускается.
+### Надёжность и повтор
 
-При сбое `CheckoutError` содержит `client_invoice_id`, `invoice_id`, если известен, `stage`, `reason` и флаг `ambiguous`. При `APIError` также доступны фактический HTTP `status_code`, безопасное `problem_type` (только код вида `/api/problems/operation_disabled`, иначе `None`) и `retry_after` в секундах при наличии. Исходные тела ответов, заголовки и произвольная информация об ошибке не сохраняются. Сохраните их и сверьте статус существующего заказа/счёта через `get_invoice(client_invoice_id=...)` или `get_invoice(invoice_id=...)`. Никогда не повторяйте создание слепо после тайм-аута. `on_invoice_created` вызывается до запроса адреса; если запись в БД не удалась, SDK останавливается. Для защиты от аварийного завершения устойчиво сохраните стабильный уникальный ID заказа **до** начала операции. Конкурентные запросы на тот же заказ сериализуйте в своей БД/приложении; этот помощник не создаёт распределённую блокировку.
+При `CheckoutError` SDK предоставляет `client_invoice_id`, известный `invoice_id`, `stage`, `reason`, `ambiguous` и (для APIError, когда доступны) фактический HTTP `status_code`, безопасный `problem_type` вида `/api/problems/operation_disabled` и `retry_after` в секундах. Сырые ответы, произвольные поля ошибки и секреты не сохраняются в обёрнутой ошибке. Если результат записи неизвестен, сверяйте уже созданный счёт через `get_invoice(client_invoice_id=...)` или `get_invoice(invoice_id=...)`; никогда не делайте слепой повтор/новый ID. Создание адреса не гарантированно идемпотентно: потерянный ответ требует явной сверки. Отмена async-задачи остаётся отменой, а не доказательством отказа операции.
 
-Эффективный срок для показа адреса — более ранний из срока счёта и адреса. Поле `status` в `public_details()` отражает только доступность показа по времени, не факт оплаты; используйте `check_checkout` для авторитетного статуса. Вставляйте адрес простым текстом (не HTML/URI), никогда не передавайте на фронтенд API-токен, исходные API-объекты, данные платящего или произвольные ссылки из ответа.
+Сохраните `checkout.to_record()` в своей доверенной БД, восстановите через `Checkout.from_record(record)`. Версия 1 — JSON-совместима, хранит исходные условия, точные десятичные строки, оба ID, среду, адрес и оба срока. Восстановление проверяет структуру/согласованность, а не подлинность; записи нельзя принимать от клиента или смешивать между приложениями. Можно восстановить истёкший счёт для сверки ранее отправленного платежа. Никакие запросы, фоновые задачи и выдача товара при этом не запускаются.
 
-#### Дополнительные поля счёта
+### Проверка оплаты и недоплата
 
-У `terms.invoice_body(...)`, `create_checkout(client, terms, ...)` и `async_create_checkout(client, terms, ...)` доступны одинаковые необязательные именованные аргументы:
+`check_checkout(client, checkout)` и `async_check_checkout` выполняют только авторизованные GET. Для `verified=True` необходимы: исходные ID/фиксированная цена/валюта; статус счёта `paid`; полностью завершённые оплаченные записи; только подтверждённые транзакции согласованной блокчейн-сети/валюты; совпадение сумм и уникальность ID транзакций/хэшей; точная валовая сумма **равна** цене, а `receiveAmount` не ниже заданного `expected_net`, если он есть. Фактическое чистое поступление берётся из API, не из расчётной комиссии. Переплата, неизвестные/неоплаченные/неоднозначные записи и несовпадения не разрешают выдачу или автоматический возврат. Завершённая отказанная попытка (`failed`, `cancelled`, `expired`, корректная ненулевая отметка finalizedAt, нулевые payAmount/receiveAmount, правильные валюты и пустые transactions) не блокирует другой полностью подтверждённый платёж.
 
-```python
-checkout = create_checkout(
-    client, terms,
-    description="Оплата услуги",
-    callback={"callbackUrl": "https://merchant.example/webhooks/xrocket",
-              "payload": {"order": order_id}},
-    url={"successUrl": "https://merchant.example/paid",
-         "cancelUrl": "https://merchant.example/cancelled"},
-    customer={"id": merchant_customer_id},
-    data={"order": order_id},
-)
-# platform_id передавайте только если идентификатор выдал сам xRocket; поле API platformId.
-```
+Проверяющий обходит курсоры по 100 платежей, максимум 100 страниц и 10 000 записей; на финальной странице `pagination.next=None`, допустима пустая последняя страница. `total` необязателен, если присутствует, должен согласовываться с числом записей. Циклы, незавершённые страницы, противоречивые totals и лимиты дают отрицательный результат; ошибки API/сети при чтении остаются исключениями SDK. Чтения не атомарны: повторяйте только сверку при изменении данных, а не запись. Чистый `verify_checkout_payment(checkout, invoice, payment_page, queried_invoice_id=checkout.invoice_id)` требует полной авторитетной истории от начала курсора из того же приложения/среды (объединённые `items`, `pagination.next=None`). Не используйте JSON покупателя или последнюю страницу без предыдущих.
 
-Все поля соответствуют `InvoiceCreateRequestDto`. Описание — до 1000 символов, callback/redirect URL — до 500 символов каждый. `customer` допускает `id`, `email`, `telegramId`, `telegramUsername` (без @), передавайте только нужные сведения. `callback.payload` и `data` — это независимые JSON-объекты до 4096 байт UTF-8 **каждый**, с текстовыми ключами и обычными JSON-значениями; если нужна точная десятичная сумма, передавайте её строкой. Недопустимые поля вложенных DTO, неправильные типы, нечисловые/циклические/слишком большие данные отклоняются до первого запроса. Бизнес-ограничения и допустимость URL проверяет также xRocket.
+При полной и подтверждённой недоплате результат `reason="underpaid"` содержит `confirmed_gross`, `remaining_amount`, `asset`. `underpayment_message(checkout, result, language="ru")` лишь формирует текст, ничего не отправляет. По умолчанию он просит не отправлять дополнительные средства до подтверждения дальнейших действий. Только если получена свежая авторитетная информация, что тот же активный и не истёкший адрес принимает остаток по этому счёту, допустимо `additional_payment_confirmed=True`. Документация не гарантирует, что произвольный второй перевод закроет счёт. SDK не выдаёт новый адрес, не запрашивает доплату сам и не включает неизвестные сетевые сборы в недостающую сумму.
 
-Callback может переопределять общий вебхук приложения. Указывайте только заранее выбранные доверенные сервером URL и данные, не принимайте callback/redirect и чужие персональные поля из произвольного запроса покупателя. При создании SDK делает отдельный снимок метаданных до первого запроса или первого `await`; согласованная цена, валюта, срок, идентификатор и один платёж не могут быть изменены этими опциями. Метаданные не сохраняются в `CheckoutTerms`/`Checkout`, не входят в `public_details()` и версию 1 `to_record()` — при необходимости храните их в своей БД. Перенаправление клиента на страницу успеха не является доказательством платежа.
+Для оплаты **с баланса xRocket** выберите отдельный `check_internal_payment(client, terms, invoice_id, environment=saved_environment)` (async-аналог или чистый `verify_internal_payment(terms, invoice_id, invoice, payment_page, queried_invoice_id=invoice_id)`). Требуются исходные ID, те же условия/среда/приложение, итоговый счёт paid, только завершённые подтверждённые `internal` транзакции, точные суммы/валюта/минимальный net. Блокчейн-хэш здесь не нужен. Смешанные типы и неопределённые статусы не подтверждаются. `internal_underpaid` не является указанием дополнить платёж на адрес. Не применяйте on-chain проверяющий к внутренней оплате.
 
-### Если удобнее оплачивать через Telegram вместо адреса
-
-Используйте обычный API метод без дополнительного счёта, например:
-
-```python
-body = {
-    "priceAmount": "0.1", "priceCurrency": "USDT",
-    "payoutCurrency": "USDT", "payCurrencies": ["USDT"],
-    "clientInvoiceId": order_id, "numPayments": 1,
-    "expiresIn": 30 * 60 * 1000,
-}
-# After durable order record and buyer's acceptance:
-invoice = client.create_invoice(body)
-# Persist invoice["id"] and the successful order mapping.
-telegram_link = invoice["links"]["telegramBotLink"]
-# Present validated xRocket Telegram link to the buyer.
-```
-
-Можно также взять `body = price.invoice_body(client_invoice_id=order_id)` у котировки, дописать срок и количество платежей. Если этот счёт уже создан, адрес для него можно создать при явном выборе сети вызовом `create_invoice_payment_address({"payNetwork": selected_network}, invoice_id=invoice["id"])`, проверив сеть по каталогу, валюту, точную сумму счёта, минимальную сумму и сроки; не создавайте новый счёт для того же заказа. Для платежа из баланса xRocket транзакция `internal` не совпадает с заданной блокчейн-сетью; используйте отдельную проверку ниже.
-
-### Статус оплаты, недоплата и выдача товара
-
-```python
-from xrocket_pay.checkout import underpayment_message
-
-result = check_checkout(client, checkout)  # Authenticated GET invoice + payment records.
-if result.verified:
-    # Atomic, durable, idempotent fulfilment owned by your application:
-    fulfil_once(order_id, checkout.invoice_id)
-elif result.reason == "underpaid":
-    print(result.confirmed_gross, result.remaining_amount, result.asset)
-    notice = underpayment_message(checkout, result, language="ru")
-    # Render or send via your own consented notification flow.
-```
-
-Для специального checkout на внешний адрес проверка требует совпадения ID заказа/счёта, фиксированной цены и валюты; итогового статуса `paid`; подтверждённых и завершённых записей платежей; блокчейн-транзакций именно согласованной сети/монеты; совпадения сумм, уникальных идентификаторов транзакций и хэшей; полной пагинации без циклов и пропущенных страниц. `verified=True` только если итоговая валовая сумма **точно** равна цене, а подтверждённое чистое поступление не ниже заданного минимума (если задан). Переплата — отдельная ручная проверка, без автоповтора, автовозврата и автоматической выдачи.
-
-При завершённой подтверждённой недоплате с целыми данными у `CheckoutVerification` есть `reason="underpaid"`, `confirmed_gross`, `remaining_amount` и `asset`. Помощник `underpayment_message` формирует уведомление о подтверждённом платеже и недостающей части, но **не** посылает его сам. По умолчанию сообщает не отправлять дополнительные средства до подтверждения дальнейших действий. Только если ваше приложение получило свежую достоверную информацию от xRocket, что тот же активный и не истёкший адрес принимает дополнительную оплату для того же счёта, можно передать `additional_payment_confirmed=True`: остальная сумма не считается безопасной к доплате при истёкшем адресе, завершённом/отменённом счёте, ожидающихся транзакциях, неопределённом статусе или недоступных/неполных данных. Документация не гарантирует, что произвольный второй перевод будет засчитан в тот же фиксированный счёт, поэтому SDK не выдаёт новый адрес и не просит доплату автоматически. Сетевые сборы в недостающую сумму не включаются.
-
-Проверяйте события вебхука штатным проверяющим модулем SDK; подписанное событие служит сигналом повторить сверку через API. Истечение срока не генерирует вебхук, а завершение ранее начатой блокчейн-транзакции возможно позже даты, показанной пользователю. Не прекращайте сверку только из-за локального таймера. `verify_checkout_payment(checkout, invoice, payment_page, queried_invoice_id=checkout.invoice_id)` — чистая функция для серверных данных из правильного приложения/счёта, никогда для JSON, присланного покупателем. Незавершённая пагинация блокирует выдачу; необычные подтверждения проверяет оператор. `receiveAmount` родной записи API является фактической чистой суммой, не оценка комиссии дома. SDK возвращает решение, а не изменяет заказ.
-
-#### Как проверять оплату многостраничной истории
-
-`check_checkout` и `async_check_checkout` запрашивают по 100 платежей со стабильным ID того же счёта, максимум 100 страниц и 10 000 записей. В актуальном API для списка платежей инвойса обязательным продолжением служит `pagination.next`; `pagination.total` необязателен. Если сервер его всё же вернул, значение проверяется на согласованность между страницами и совпадение с итоговым количеством. Курсоры не могут повторяться. Если сервер вернул противоречивое количество записей во время чтения, не прислал явно завершённую пагинацию, ответил неоднозначно или превысил лимит, выдача заказа блокируется; повторите **только сверку** позднее. Ошибки сети/API при чтении остаются обычными ошибками SDK, а не подтверждением платежа. Окончательно неудачная попытка (`failed`, `cancelled` или `expired` с ненулевым `finalizedAt`, нулевыми `payAmount` и `receiveAmount`, корректными валютами и пустыми транзакциями) не мешает другому подтверждённому платежу. Неизвестные/незавершённые статусы и неоднозначное движение средств по-прежнему блокируют выдачу. Чистым функциям проверки передавайте целиком завершённый список: `{"items": [...], "pagination": {"next": None}}` (при наличии также `total`), а не первую страницу. Если на предыдущей странице получен курсор, даже пустая следующая страница с `next=None` является допустимым завершением.
-
-#### Сохранение после перезапуска
-
-```python
-from xrocket_pay.checkout import Checkout
-
-# Save only in your own trusted database, linked to the order and app.
-record = checkout.to_record()  # version=1, JSON-compatible, exact decimal strings
-store_record(order_id, record)
-# After a restart:
-restored = Checkout.from_record(load_record(order_id))
-result = check_checkout(client, restored)  # use the same xRocket app/environment
-```
-
-Запись содержит условия заказа, стабильный client ID и ID счёта, окружение, адрес, сроки и точные суммы. В ней нет токена, сырого ответа, статуса фактической оплаты и признака выдачи товара. Не принимайте эти записи от покупателей, не раскрывайте их как токен фронтенду и не смешивайте записи разных приложений xRocket. Обеспечьте защиту и целостность своей БД. Проверка структуры не доказывает подлинность записи. Даже истёкший адрес можно восстановить исключительно для сверки ранее отправленного платежа. SDK не восстанавливает фоновые задачи и не создаёт повторный счёт при загрузке записи.
-
-#### Оплата с баланса xRocket
-
-```python
-from xrocket_pay.checkout import check_internal_payment
-
-# Persist these terms and invoice ID when issuing the single invoice.
-# No address checkout or second invoice is required for internal payment.
-result = check_internal_payment(client, terms, invoice_id, environment=stored_environment)
-if result.verified:
-    fulfil_once(order_id, invoice_id)
-```
-
-Используйте условия той же фиксированной криптоцены, тот же app, окружение, ID заказа и ID счёта. Проверка отдельная: требует `type="internal"`, `status="confirmed"`, завершённую транзакцию и завершённый платёж со статусом `paid`, совпадающую валюту и валовую сумму, заданное чистое поступление, уникальные ID транзакций и итоговый статус счёта `paid`. Она не требует блокчейн-адреса/хэша; смешанные internal и blockchain записи не подтверждает. Незнакомые статусы, незавершённые операции, переплата и недоплата остаются основанием для сверки/ручной проверки. Для внутренней недоплаты причина `internal_underpaid` (это не приглашение доплатить на блокчейн-адрес). `async_check_internal_payment` даёт ту же проверку асинхронно; `verify_internal_payment(terms, invoice_id, invoice, payment_page, queried_invoice_id=invoice_id)` принимает авторитетный полным образом собранный список платежей без сетевых вызовов.
+Проверяйте подпись вебхука, используйте его как сигнал сверить REST, учитывайте возможные повторы и перемену порядка. Истечение срока не порождает вебхук, а ранее отправленная транзакция может завершиться позже локального таймера. `verified=True` — решение помощника по полученным данным, **не автоматическая выдача**: ваша БД должна атомарно проверять заказ, владельца/среду и уникальность исполнения. Не выдавайте услугу по скриншоту, адресу, ссылке, редиректу или неизвестному статусу.
 
 ## English
 
-Choose one method for an agreed fixed-price order: the xRocket Telegram payment link from `create_invoice`, or an xRocket-managed blockchain address on a chosen supported network. Do not create two invoices for the same order. Use the actual `get_checkout_networks(client, asset="USDT")` result for network selection. Address checkout rechecks the public catalog immediately before creation, then uses exactly one `priceAmount` invoice (not `minPayment`, one payment, identical price/pay/payout currency) and one explicit payment-address request. No hidden swaps, payouts, repricing, write retries or refunds. The optional fee quote explicitly distinguishes who pays the application's receiving commission; the payer's separate wallet/network fees are unknown, not zero.
+### Scope
 
-```python
-from xrocket_pay.checkout import (
-    async_get_checkout_networks, prepare_checkout, async_create_checkout,
-    async_check_checkout, underpayment_message,
-)
+This helper issues **one fixed crypto invoice for one payment** and one external-wallet payment address. It is suitable for a pre-agreed service/order price. Open amounts (`minPayment`), multi-payment invoices, and distinct price/payout currencies are available via the original REST methods; use the [payment summary](invoice_summary.md) to report those. Verify internal xRocket-balance payments separately. If a Telegram-payment invoice already exists, do not create another; [attach an address to the existing invoice](invoice_options.md).
 
-# async_client is authenticated server-side. Use a single app/environment.
-networks = await async_get_checkout_networks(async_client, asset="USDT")
-# Select one advertised network, disclose terms, persist order and get consent.
-terms = prepare_checkout(client_invoice_id=order_id, asset="USDT", amount="0.1",
-                         network=selected_network, expires_in_ms=1_800_000)
+Install the published package from PyPI with `python -m pip install xrocket-pay-sdk`. Use `XRocketPay` or `AsyncXRocketPay` only in a trusted backend, with the correct application token and environment `testnet` or `production` (default testnet). Never request real funds for a testnet invoice. The SDK does not own your credential storage, order database, fulfillment, notifications, additional payments or refunds.
 
-async def checkpoint(info):
-    await persist_invoice_id(info)  # durable application DB write
+### Prepare and agree on the price
 
-checkout = await async_create_checkout(async_client, terms, on_invoice_created=checkpoint)
-await persist_checkout(checkout)
-print(checkout.public_details())
-result = await async_check_checkout(async_client, checkout)
-if result.verified:
-    await fulfil_once(order_id, checkout.invoice_id)
-elif result.reason == "underpaid":
-    print(underpayment_message(checkout, result, language="en"))
-```
+1. Fetch the asset's advertised networks using `get_checkout_networks(client, asset=...)` or its async twin. Present these choices to the payer; never guess a network from an asset name.
+2. `prepare_checkout` accepts an exact crypto amount as a string/Decimal plus `asset`, or a `FiatQuote`/`FeeQuote`. A stable `client_invoice_id`, agreed network, and positive millisecond `expires_in_ms` are required. Do not pass floating-point amounts. See [merchant identifiers](identifiers.md).
+3. `FiatPricer.quote_with_fee` fetches cached rates and the application's invoice commission. With `merchant_absorbs` the payer's price stays unchanged; `preserve_net` increases the gross amount to target at least the agreed base receipt. The latter preserves an `expected_net` threshold; an additional minimum can be supplied explicitly. Disclose the pricing mode before payment. The quote is an estimate, not guaranteed final receipt.
+4. `terms.public_details()` displays the agreed amount, network, estimated fee and net receipt. The payer's wallet/network fee is unknown (`wallet_network_fee=None`), not zero. The actual amount arriving at the address must match the invoice after accounting for any deductions by the external wallet.
+5. Durably store exact agreed terms, order ID and environment **before** submission, obtain the buyer's confirmation, serialize concurrent requests for that order. Never automatically reprice an agreed order when a rate changes.
 
-The example requires your own order persistence, checkout persistence and fulfillment functions. A fixed crypto string/Decimal, `FiatQuote`, or `FeeQuote` can be used to prepare a price. After obtaining buyer approval, retain those exact agreed terms, not an automatic fresh rate. A preserving-net fee quote also retains its minimum net target. The optional address `minAmount` is a network/provider minimum, not the invoice amount; when it exceeds the fixed price the checkout stops, returns the known invoice ID and minimum, and does not change the price. When omitted, the SDK makes no guarantee about the minimum. The effective deadline is the earlier of invoice and address expiry. Display the address as escaped plain text and show the chosen network; do not expose credentials, payer data, raw payloads or unvalidated links.
+### Issue the invoice and address
 
-For Telegram payment, call the original `create_invoice` method and render the validated `links.telegramBotLink` from that invoice. You may create an address for the same persisted invoice through the original payment-address endpoint after checking the chosen network, fixed price, minimum and expiry. The on-chain checker deliberately does not treat an internal xRocket-balance transaction as an external blockchain transaction. Use the separate opt-in verifier described below.
+`create_checkout(client, terms, ...)` (or `await async_create_checkout(...)`) rechecks the public catalog, then sends one `POST /api/v1/invoices` with `priceAmount`, `numPayments=1`, identical `priceCurrency`, `payoutCurrency` and a single `payCurrencies` code, the finite deadline and persisted `clientInvoiceId`. It does not send `minPayment`. After validation it calls optional `on_invoice_created(info)` before requesting an address. This callback must persist `info.invoice_id`, `info.client_invoice_id` and `info.environment` in your own database (async requires an awaitable callback). Failure to persist stops the helper. It then sends one explicit `POST /api/v1/invoices/payments/address` with the invoice ID and `{"payNetwork": ...}`.
 
-A creation/address failure stops the flow. `CheckoutError` provides the stage, reason, ambiguity, stable client order ID and known invoice ID. Wrapped API errors retain the HTTP `status_code`, a safe fixed-format `problem_type` when available, and `retry_after` in seconds if present; never raw provider bodies or arbitrary error text. Reconcile before retrying. Persist the order ID before any HTTP request and the returned invoice ID at the optional checkpoint before address creation. Use durable idempotency/concurrency control on your order and fulfillment records. Async cancellation remains cancellation, and the documentation does not promise exactly-once writes across process crashes.
-
-`verify_checkout_payment` consumes authoritative, complete invoice-scoped REST results, not customer input. `check_checkout`/ `async_check_checkout` perform those read-only calls. Only exact fixed price, paid state, finalized matching payments, confirmed matching network and currency, unique transaction identifiers/hashes, and the optional minimum net amount allow fulfillment. Incomplete pagination, pending/ambiguous data, partial payments, unexpected or mismatched currencies, overpayment, or wrong network block fulfillment. Terminal zero-fund attempts with a valid finalization time, zero gross and net, correct currencies, and no transaction records do not block other fully settled payments. If the returned receipt meets the expected conditions, your application may perform idempotent delivery; never rely on a success redirect. Reconcile from verified webhook notifications plus REST reads.
-
-For a **fully evidenced underpayment**, `reason="underpaid"`, `confirmed_gross`, `remaining_amount`, and `asset` are returned separately. Pending or incomplete data never provides a top-up amount. `underpayment_message` is pure formatting; it does not send anything. It tells the payer how much was confirmed and the remaining amount, with a default instruction not to transfer more until next steps are confirmed. Explicit `additional_payment_confirmed=True` requires recent authoritative confirmation that the same still-active address will accept the remainder of this invoice; it is not permission to guess or create another invoice. Expiration, paid status, unknown states and inconsistent/pending evidence never prompt an additional transfer. Provider support for a second transfer against a fixed invoice is not assumed. Overpayments require manual review, not automatic refunds. The address countdown itself cannot invalidate a payment the processor later confirms.
+The SDK checks invoice IDs/price/currency, active status, returned network/currency/address form, both deadlines and optional returned `minAmount`. If the minimum exceeds the fixed price, `CheckoutError.reason == "network_minimum_exceeds_price"` and `minimum` carries the returned minimum: the SDK does not reprice or create another invoice. An omitted `minAmount` does not mean zero minimum. Persist the returned `Checkout` and expose only needed `public_details()` fields. The effective deadline is the earlier of invoice and address expiry. Its display `status` concerns the countdown, not payment settlement; render the address as escaped plain text, never arbitrary HTML or URL.
 
 ### Optional invoice metadata
 
-All three high-level entry points support the same keyword-only options: `terms.invoice_body(...)`, `create_checkout(client, terms, ...)`, and `async_create_checkout(client, terms, ...)`.
+`terms.invoice_body(...)`, `create_checkout(client, terms, ...)`, and `async_create_checkout(client, terms, ...)` support the same keyword-only options:
+
+- `description`: up to 1000 characters.
+- `callback={"callbackUrl": ..., "payload": {...}}`: per-invoice webhook URL (up to 500 characters), may override the app-wide webhook; optional JSON-object payload.
+- `url={"successUrl": ..., "cancelUrl": ...}`: redirect URLs (up to 500 characters each).
+- `customer`: optional `id`, `email`, `telegramId`, `telegramUsername` (without @), all strings. Include only necessary details.
+- `data`: custom JSON object. `callback.payload` and `data` are separate objects, each at most 4096 UTF-8 bytes, with string keys and ordinary JSON values; encode exact decimals as strings where needed.
+- `platform_id`: maps to wire `platformId`; only supply an identifier provided by xRocket.
+
+Metadata is detached and validated before the first request (before the first await for async). Unknown nested DTO fields, invalid types, cyclic, oversized or non-JSON values fail locally. The provider still governs business constraints and accepted URLs; choose trusted backend URLs and never accept arbitrary callback/redirect/customer values from a buyer. These options cannot change the agreed price, asset or ID. Metadata is not retained in `CheckoutTerms`/`Checkout`, `public_details()`, or `to_record()`; persist it separately when needed. A redirect is not payment confirmation.
+
+### Recovery and retries
+
+`CheckoutError` contains `client_invoice_id`, known `invoice_id`, `stage`, `reason`, `ambiguous` and (for APIError, when safely available) actual HTTP `status_code`, fixed-form `problem_type` such as `/api/problems/operation_disabled`, and `retry_after` in seconds. Arbitrary error details, raw response bodies and secrets are not retained in the wrapped exception. When a write's outcome is uncertain, reconcile the original invoice with `get_invoice(client_invoice_id=...)` or `get_invoice(invoice_id=...)`; never blindly repeat a write or change its ID. Address creation is not guaranteed idempotent: a lost response needs explicit reconciliation. Async cancellation remains cancellation, not proof that the operation was rejected.
+
+Persist `checkout.to_record()` in your trusted database, restore with `Checkout.from_record(record)`. Version 1 is JSON-compatible and contains original terms, exact decimal strings, both IDs, environment, address, and both deadlines. Restoration validates shape/consistency, not authenticity. Never accept these records from customers or mix records of different applications. You may restore expired records for reconciliation of earlier transfers. Restoration starts no requests, background jobs or fulfillment.
+
+### Payment verification and shortfalls
+
+`check_checkout(client, checkout)` and `async_check_checkout` perform authenticated GETs only. `verified=True` requires original IDs/fixed price/currency, invoice status `paid`, finalized paid payment records, only confirmed transactions of the agreed blockchain network and currency, matching amounts and unique transaction IDs/hashes. Gross must equal the price **exactly**, and actual `receiveAmount` must meet optional `expected_net` (not the estimated invoice fee). Overpayment, unknown/pending/ambiguous evidence and mismatches never authorize fulfillment or an automatic refund. A finalized unsuccessful attempt (`failed`, `cancelled`, `expired` with a valid finalizedAt, zero gross/net, correct currencies and an empty transactions list) does not block another fully confirmed payment.
+
+The checkers traverse 100 payments per request, at most 100 pages and 10,000 payment records. Final page needs `pagination.next=None`; an empty terminal page is valid. `total` is optional, but when supplied it must agree with the collected count. Cycles, incomplete pages, inconsistent totals and safety-limit overruns fail closed; authenticated API/network read errors remain SDK exceptions. Reads are not atomic: repeat reconciliation, not writes, if data changes. Pure `verify_checkout_payment(checkout, invoice, payment_page, queried_invoice_id=checkout.invoice_id)` requires the entire authoritative history from the initial cursor of the same invoice/app/environment (merged `items`, `pagination.next=None`). Never use customer JSON or just the final page of a multi-page history.
+
+A complete, confirmed shortfall returns `reason="underpaid"`, `confirmed_gross`, `remaining_amount`, `asset`. `underpayment_message(checkout, result, language="en")` only formats text; it sends nothing. By default it advises against paying more until next steps are confirmed. Set `additional_payment_confirmed=True` **only** after fresh authoritative confirmation that the same still-active, unexpired address accepts the remainder for this invoice. Arbitrary second transfers are not guaranteed to settle the fixed invoice. The SDK never creates a replacement address, requests a top-up automatically, or includes unknown wallet fees in the remainder.
+
+For payment **from the xRocket balance**, opt in to `check_internal_payment(client, terms, invoice_id, environment=saved_environment)` (async twin or pure `verify_internal_payment(terms, invoice_id, invoice, payment_page, queried_invoice_id=invoice_id)`). It requires original IDs, exact terms, app/environment, fully paid invoice, only finalized confirmed `internal` transactions, matching currencies/gross/minimum net. No blockchain hash is needed. Mixed transaction types and uncertain states are not verified. `internal_underpaid` is not an instruction to top up a blockchain address. Do not use the on-chain verifier for an internal payment.
+
+Verify webhook signatures and treat events as a signal to reconcile REST, allowing duplicates and reordering. Expiry does not generate an event; a previously started transfer may settle after the local timer. `verified=True` is a decision about received evidence, **not automatic fulfillment**: your own database must atomically enforce order ownership, app/environment and exactly-once delivery. Never fulfill from a screenshot, address, link, redirect or unknown state.
+
+## Примеры / Examples
+
+These shared server-side functions are not executed automatically. Import them and call only from your application's explicit order flow. / Общие функции backend: примеры ничего не вызывают автоматически. Запись условий, подтверждение покупателя и сохранение ID принадлежат вашему приложению.
+
+### 1. Prepare terms / Согласовать условия
 
 ```python
-checkout = create_checkout(
-    client, terms,
-    description="Order for a service",
-    callback={"callbackUrl": "https://merchant.example/webhooks/xrocket",
-              "payload": {"order": order_id}},
-    url={"successUrl": "https://merchant.example/paid",
-         "cancelUrl": "https://merchant.example/cancelled"},
-    customer={"id": merchant_customer_id},  # optional, include only what is needed
-    data={"order": order_id},
-)
-# platform_id is optional; use it only if supplied by xRocket (wire: platformId).
+from xrocket_pay.checkout import get_checkout_networks, prepare_checkout
+from xrocket_pay.pricing import FiatPricer
+
+def prepare_order(client, order_id, selected_network):
+    if selected_network not in get_checkout_networks(client, asset="USDT"):
+        raise ValueError("Selected network is not advertised")
+    price = FiatPricer(client).quote_with_fee(
+        "100", fiat="RUB", asset="USDT", places=6,
+        fee_mode="merchant_absorbs",
+    )
+    return prepare_checkout(
+        client_invoice_id=order_id, amount=price,
+        network=selected_network, expires_in_ms=30 * 60 * 1000,
+    )
 ```
 
-These map to the documented Current `InvoiceCreateRequestDto` keys. `description` is at most 1000 characters; the callback and redirect URLs are at most 500 each; `customer` may contain `id`, `email`, `telegramId`, and `telegramUsername` (without @). Both `callback.payload` and `data` are JSON objects limited to 4096 UTF-8 bytes **each**. Pass JSON-compatible values and string keys, with monetary or other exact decimals explicitly encoded as strings. Unknown nested DTO fields, cyclic/non-finite/oversized JSON, and invalid input types fail locally before any API request. xRocket still decides business rules, allowed URLs, address eligibility, etc.
+For a directly agreed crypto amount use `prepare_checkout(client_invoice_id=order_id, asset="USDT", amount="0.1", network=selected_network, expires_in_ms=1800000)`. Persist and disclose `terms.public_details()` before writing. / Для цены сразу в криптовалюте используйте эту же форму; до записи сохраните и согласуйте `terms.public_details()`.
 
-The callback URL may override the app-wide webhook URL. Keep these options in your trusted backend, never accept arbitrary callback URLs or customer fields from the buyer; use only the customer details required for the operation. Explicit optional values are snapshotted before the first request (before the first await for async). No metadata is retained in `CheckoutTerms` or `Checkout`, returned by `public_details()`, or included in the unchanged v1 `to_record()`. Persist extra order or callback metadata yourself if needed. The price, same-currency payment/payout, expiry, one-payment count and client ID are never overridden through this API. A redirect is not a payment receipt; always reconcile authenticated payment records.
+### 2. Issue exactly once for an approved order / Явное создание
 
-### Pagination, persistence, and payment from xRocket balance
+```python
+from xrocket_pay.checkout import create_checkout, async_create_checkout
 
-The sync and async checkers walk the invoice payments cursor (100 items per request, max 100 pages and 10,000 payment records). Every page must use the same invoice ID. The actual invoice-payment pagination DTO requires `next`, not `total`: when a total is supplied, all observed totals must agree and the final count must equal it. The final page must have `next=None`; an empty terminal page is valid after a non-null cursor. Cycles, malformed/empty advancing pages, inconsistent supplied totals, and limit overruns fail closed. Authenticated read errors propagate as SDK exceptions; the caller can retry reconciliation, never recreate the invoice. Pure verifiers expect the complete list with `pagination={"next": None}` (and `total` when available).
+def issue_order(client, terms, persist_invoice_id, trusted_metadata=None):
+    # Caller already persisted the agreed terms, received approval and serialized the order.
+    return create_checkout(
+        client, terms, on_invoice_created=persist_invoice_id,
+        **(trusted_metadata or {}),
+    )
 
-Durably save `checkout.to_record()` in the application's trusted database, mapped to the same order and xRocket app. Restore it using `Checkout.from_record(record)`. Version 1 is JSON-compatible and preserves environment, invoice/client IDs, fixed amounts (decimal strings), address, and both deadlines. Restoration validates structure and monetary consistency, not authenticity. Keep these records server-side, do not accept customer-supplied records, and retain your own durable fulfillment state. Expired records may be restored for reconciliation; restoration does not create invoices/addresses or replay payments.
+async def issue_order_async(async_client, terms, persist_invoice_id, trusted_metadata=None):
+    # persist_invoice_id is async here.
+    return await async_create_checkout(
+        async_client, terms, on_invoice_created=persist_invoice_id,
+        **(trusted_metadata or {}),
+    )
 
-For an invoice paid from the xRocket balance, separately opt in to `check_internal_payment(client, terms, invoice_id, environment=stored_environment)` (or `await async_check_internal_payment(...)`). The pure version is `verify_internal_payment(terms, invoice_id, invoice, payment_page, queried_invoice_id=invoice_id)`. Both require the original fixed price, invoice and client order IDs, same app/environment, fully settled payment and invoice, exact gross amount, optional net minimum, and only finalized confirmed `internal` transactions in the agreed crypto asset. No blockchain hash is needed. Mixed internal/on-chain or pending/unknown states remain ambiguous; this does not broaden the default on-chain verifier. The `internal_underpaid` result is not a request to top up a blockchain address.
+def example_metadata(order_id, merchant_customer_id):
+    # Replace the example URLs with the merchant's trusted configured URLs.
+    return {
+        "description": "Order for a service",
+        "callback": {"callbackUrl": "https://merchant.example/webhooks/xrocket",
+                     "payload": {"order": order_id}},
+        "url": {"successUrl": "https://merchant.example/paid",
+                "cancelUrl": "https://merchant.example/cancelled"},
+        "customer": {"id": merchant_customer_id},
+        "data": {"order": order_id},
+    }
+```
 
-**Sources / Документация**:
+`trusted_metadata` must come from the backend, not from an HTTP buyer request. Persist the returned checkout before showing its address. If the invoice already exists, **do not call issue_order again**: use [existing invoice options](invoice_options.md). / Данные только из backend; сохраните Checkout перед показом адреса. Повторно счёт не создавайте.
 
+### 3. Persist and reconcile, no fulfillment / Сохранение и сверка
+
+```python
+from xrocket_pay.checkout import (
+    Checkout, check_checkout, async_check_checkout,
+    check_internal_payment, async_check_internal_payment,
+    underpayment_message,
+)
+
+def restore_checkout(stored_record):
+    return Checkout.from_record(stored_record)
+
+def inspect_address_payment(client, checkout):
+    result = check_checkout(client, checkout)
+    notice = underpayment_message(checkout, result, language="ru")
+    return result, notice  # The application decides what to display/do.
+
+async def inspect_address_payment_async(async_client, checkout):
+    result = await async_check_checkout(async_client, checkout)
+    return result
+
+def inspect_balance_payment(client, terms, invoice_id, saved_environment):
+    return check_internal_payment(client, terms, invoice_id,
+                                  environment=saved_environment)
+
+async def inspect_balance_payment_async(async_client, terms, invoice_id, saved_environment):
+    return await async_check_internal_payment(async_client, terms, invoice_id,
+                                              environment=saved_environment)
+```
+
+Save the server-only `checkout.to_record()`. The functions above return evidence, not a financial or fulfillment action. / Сохраните запись на backend; функции возвращают доказательные данные, ничего не отправляют и не выдают.
+
+## Sources / Первоисточники
+
+- [Current Pay REST API and currency catalog](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
 - [Create invoice](https://docs.xrocket.exchange/api/pay/reference/http/invoice-controller-create-invoice)
 - [Create invoice payment address](https://docs.xrocket.exchange/api/pay/reference/http/invoice-payment-controller-create-invoice-payment-address)
 - [Invoice events and REST reconciliation](https://docs.xrocket.exchange/api/pay/webhooks/invoice)
-- [REST API and public currency catalog](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)

@@ -1,83 +1,123 @@
-# Application-owned configuration / Настройки разработчика
+# Application configuration / Настройки приложения
 
-The library does not require a fixed environment file, Telegram bot, chat ID
-or external configuration framework. Supply a token directly to
-`XRocketPay(...)` / `AsyncXRocketPay(...)` as before, or use the optional
-`ClientConfig` wrapper when keeping settings in your own application.
+Configuration belongs to the integrating application. The SDK needs no prescribed `.env` file, variable name, Telegram bot, chat ID or configuration framework. It never searches for credentials automatically. Supply the Pay application token explicitly when calling authenticated routes.
 
-SDK не требует файла `.env`, тестового Telegram ID, бота или конкретного
-загрузчика настроек. Файл `.env.example` в репозитории предназначен для
-отдельных тестовых инструментов. Разработчик решает, откуда получить свой
-токен: из настроек приложения, переменной окружения или хранилища секретов.
-Сам SDK не открывает эти источники.
+Конфигурацией владеет приложение разработчика. SDK не требует определённого `.env`, имён переменных окружения, Telegram-бота, chat ID или отдельной библиотеки настроек. Он не ищет ключи самостоятельно. Токен Pay-приложения передаётся явно для авторизованных методов.
+
+## Testnet and production / Тестнет и боевая среда
+
+| Environment / Окружение | API origin / Адрес API |
+|---|---|
+| `testnet` (default / по умолчанию) | `https://pay.api.testnet.xrocket.exchange` |
+| `production` | `https://pay.api.xrocket.exchange` |
+
+Create the token for the selected xRocket Pay application with API Version **Current**. Do not mix testnet and production credentials. The separate webhook secret is passed to the verifier, not to the REST client or `ClientConfig`. Only public health, currencies and rates can be called without a token.
+
+Создайте токен выбранного приложения xRocket Pay с версией API **Current**. Не смешивайте ключи тестнета и production. Отдельный секрет вебхуков передаётся в функцию проверки подписи, а не REST-клиенту или `ClientConfig`. Без токена доступны только публичные health, currencies и rates.
+
+## Direct client configuration / Прямая настройка клиента
 
 ```python
-from xrocket_pay.config import ClientConfig
+import os
+from xrocket_pay import XRocketPay
 
-# settings / настройки из собственного приложения (не реальные секреты в коде).
+with XRocketPay(
+    token=os.environ["MY_XROCKET_TESTNET_TOKEN"],
+    environment="testnet",
+    timeout=20,
+    max_read_retries=2,
+    max_response_bytes=8 * 1024 * 1024,
+) as pay:
+    balances = pay.get_balances()
+```
+
+This example reads an environment variable in application code. The name is not an SDK convention. No secret value is embedded in the example.
+
+Здесь переменную окружения читает код приложения. Имя не является требованием SDK. Значение секрета в примере отсутствует.
+
+## Optional immutable settings / Необязательный объект настроек
+
+Reuse the same settings for constructing either kind of client. `ClientConfig.from_mapping` accepts a supplied mapping, validates it and copies the values. You can also construct `ClientConfig(...)` directly. Both styles have the same defaults and validation rules.
+
+Для создания любого из двух видов клиента можно переиспользовать один набор настроек. `ClientConfig.from_mapping` принимает переданный словарь, проверяет его и копирует значения. Также поддерживается прямой вызов `ClientConfig(...)`. Правила проверки и значения по умолчанию совпадают.
+
+```python
+import os
+from xrocket_pay import ClientConfig
+
 config = ClientConfig.from_mapping({
-    "token": app_settings.pay_token,
+    "token": os.environ["MY_XROCKET_TESTNET_TOKEN"],
     "environment": "testnet",
     "timeout": 20,
     "max_read_retries": 2,
 })
 
-print(config.safe_dict())  # Only safe options / Без токена.
+print(config.safe_dict())  # Safe settings only / Только параметры без токена.
 
-with config.create_sync() as client:
-    print(client.health())  # Explicit request / Явный запрос.
+def read_currencies():
+    with config.create_sync() as pay:
+        return pay.list_currencies(kind="crypto")
 
-# Or use an async function / Либо в асинхронном приложении:
-async def fetch_currencies():
-    async with config.create_async() as client:
-        return await client.list_currencies()
+async def read_currencies_async():
+    async with config.create_async() as pay:
+        return await pay.list_currencies(kind="crypto")
 ```
 
-`ClientConfig(token=..., environment="testnet")` is equally valid. Each factory
-returns an independent ordinary SDK client without issuing a request.
-`create_async()` constructs the client immediately, so no `await` is needed
-for construction. Use a single long-lived client where practical and close
-it via the context manager or the normal client close method.
+Each factory constructs an independent ordinary SDK client without issuing a request. `create_async()` is a synchronous constructor, so do not `await` it. The methods on the returned async client are awaited. Use one long-lived client where practical and close it with the context manager, `close()` or `await aclose()` respectively.
 
-The caller may explicitly pass an HTTPX transport with
-`config.create_sync(transport=...)` or `config.create_async(transport=...)`,
-for example an offline `httpx.MockTransport` in tests. Transport instances are
-not accepted in the mapping. A supplied custom transport is trusted application
-code and may handle credentials; do not inject an untrusted transport.
+Каждая фабрика создаёт отдельный обычный клиент SDK без сетевого запроса. `create_async()` — синхронный конструктор, его не нужно вызывать с `await`. Ожидать нужно методы полученного асинхронного клиента. Переиспользуйте один клиент в приложении и закрывайте его через контекстный менеджер, `close()` либо `await aclose()` соответственно.
 
-## Settings / Параметры
+## Supported settings / Поддерживаемые параметры
 
-| Python key | Default | Accepted values |
-|---|---|---|
-| `token` | `None` | Non-empty printable ASCII string without whitespace, or None for public endpoints |
-| `environment` | `"testnet"` | Exactly `"testnet"` or `"production"` |
-| `timeout` | `30` | Positive finite number, seconds |
-| `max_read_retries` | `2` | Integer 0–8 (read requests only) |
-| `max_response_bytes` | `8388608` | Integer 1–134217728 bytes |
+| Field / Поле | Default / По умолчанию | Accepted values and purpose / Допустимые значения и назначение |
+|---|---:|---|
+| `token` | `None` | Non-empty printable ASCII without whitespace, or None for public endpoints / Непустая ASCII-строка без пробелов или None для публичных методов |
+| `environment` | `"testnet"` | Exactly `"testnet"` or `"production"` / Только эти два значения |
+| `timeout` | `30` | Positive finite number of seconds, passed to HTTPX / Положительное конечное число секунд для HTTPX |
+| `max_read_retries` | `2` | Integer 0–8, extra retry attempts on eligible GET failures / Целое 0–8, число дополнительных попыток для подходящих ошибок GET |
+| `max_response_bytes` | `8388608` | Integer 1–134217728, response body limit in bytes / Целое 1–134217728, лимит размера тела ответа в байтах |
 
-`from_mapping` accepts only these names; extra keys and incorrect types raise
-`ValueError`. No implicit type conversion from strings takes place: an app
-that reads settings from strings should explicitly parse them first.
-Production must be explicitly selected. Token may be absent only when
-calling public routes; authenticated requests require a token as usual.
+`ClientConfig.from_mapping` accepts only these five field names. Extra keys and invalid types raise `ValueError`. Numeric strings, e.g. `"20"`, are not implicitly converted; parse them first in your settings layer. Boolean values are not accepted as numeric settings. This object is immutable. No setting provides a custom external base URL, a webhook receiver or automatic environment switching.
 
-Созданная конфигурация неизменяема. Числовые строки не преобразуются
-автоматически, произвольные ключи и адреса API не принимаются.
-Боевой режим выбирается явным `environment="production"`. Нет скрытого
-переключения окружения и автоматических финансовых операций.
+`ClientConfig.from_mapping` принимает только эти пять имён. Лишние ключи и некорректные типы вызывают `ValueError`. Числа из строк, например `"20"`, не преобразуются неявно: разберите их в своём слое настроек. Булевы значения не считаются числовыми параметрами. Объект неизменяем. Настройки не предоставляют произвольный внешний URL API, приёмник вебхуков или автоматическое переключение среды.
 
-## Diagnostics and secrets / Диагностика
+A scalar timeout is forwarded to HTTPX; it is not a guaranteed wall-clock deadline for a multi-request helper with retries. The response limit is enforced while reading the body. The built-in transport requires identity content encoding, verifies TLS certificates, does not follow redirects, and uses `trust_env=False`: HTTPX does not implicitly load proxy or certificate settings from environment variables. Only eligible GET failures are retried; the documented estimate POST and all other non-GET operations are not automatically repeated.
 
-`repr(config)`, `str(config)`, and `config.safe_dict()` omit the token.
-Validation error messages do not echo supplied values or unknown key names.
-This is diagnostic redaction, not encrypted storage. The actual token is
-accessible via `config.token` and is still present in ordinary object
-serialization (e.g. `dataclasses.asdict(config)`, pickling or memory dumps).
-Never log or publish those, the source mapping, or the real settings file.
-The application is responsible for access control, secure secret storage
-and separating testnet/production.
+Числовой тайм-аут передаётся в HTTPX; он не является общим гарантированным сроком выполнения многоэтапного помощника с повторами. Размер ответа ограничивается при чтении тела. Штатный транспорт требует identity content encoding, проверяет TLS-сертификаты, не следует перенаправлениям и использует `trust_env=False`: HTTPX не подхватывает параметры прокси и сертификатов из окружения автоматически. Повторяются только подходящие сбои GET; оценка обмена через POST и другие не-GET операции автоматически не отправляются повторно.
 
-Для диагностики используйте `safe_dict()`; он возвращает новый словарь
-только с окружением и числовыми параметрами. Не логируйте `asdict(config)`,
-токен или исходный словарь: обычная сериализация не скрывает секреты.
-Настройки клиентов и секреты проекта остаются под контролем разработчика.
+## Custom transport for offline tests / Собственный транспорт для офлайн-тестов
+
+An explicit HTTPX `transport` can be passed to either direct client constructor or either `ClientConfig` factory. It is not accepted as a key in `from_mapping`. A custom transport is trusted application code and can handle credentials; never use an untrusted implementation.
+
+Параметр HTTPX `transport` можно явно передать в обычный конструктор клиента или фабрику `ClientConfig`, но не как ключ словаря в `from_mapping`. Собственный транспорт — доверенный код приложения, который может обрабатывать авторизацию. Не используйте непроверенную реализацию.
+
+Example without external calls / Пример без сетевых обращений:
+
+```python
+import httpx
+from xrocket_pay import ClientConfig
+
+def mock_health(request):
+    assert request.method == "GET" and request.url.path == "/health"
+    return httpx.Response(200, json={
+        "status": "ok",
+        "info": [],
+        "error": [],
+        "details": [],
+    })
+
+with ClientConfig().create_sync(transport=httpx.MockTransport(mock_health)) as pay:
+    assert pay.health()["status"] == "ok"
+```
+
+## Secrets and diagnostics / Секреты и диагностика
+
+`repr(config)`, `str(config)` and `config.safe_dict()` omit the token. Validation errors avoid echoing supplied values and unknown key names. This is diagnostic redaction, not encrypted storage. The actual token is accessible through `config.token` and ordinary object serialization such as `dataclasses.asdict(config)`, pickling or memory dumps. Never log the full input settings, source mapping, raw HTTP data, traceback-local variables or serialization of the settings object.
+
+`repr(config)`, `str(config)` и `config.safe_dict()` скрывают токен. Сообщения проверки не повторяют переданные значения и неизвестные имена ключей. Это маскирование диагностики, а не шифрование. Настоящий токен доступен через `config.token` и обычную сериализацию объекта — например, `dataclasses.asdict(config)`, pickle или дамп памяти. Не журналируйте полные входные настройки, исходный словарь, сырые HTTP-данные, локальные переменные traceback или сериализацию объекта.
+
+Keep credentials in protected server-side configuration, separate environments and control operator access. After token rotation, construct a client with the new token and close the previous client. Do not hot-edit its internals. SDK configuration does not store orders or recover financial operations after a process restart.
+
+Храните ключи в защищённой серверной конфигурации, разделяйте среды и ограничивайте доступ операторов. После перевыпуска токена создайте клиент с обновлённым ключом и закройте прежний. Не меняйте внутреннее состояние клиента вручную. Конфигурация SDK не сохраняет заказы и не восстанавливает денежные операции после перезапуска.
+
+[Quick start / Быстрый старт](../README.md) · [Logging / Журналирование](logging.md) · [Production checklist / Production](production.md) · [Webhooks / Вебхуки](webhooks.md)

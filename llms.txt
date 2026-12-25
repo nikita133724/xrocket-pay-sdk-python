@@ -1,41 +1,50 @@
-# xRocket Pay SDK (unofficial)
+# xRocket Pay SDK (unofficial) / Неофициальный SDK
 
-> Lightweight typed Python 3.11+ SDK for the xRocket **Current Pay API v1.0.0**, with matching sync/async clients, financial validation, signed webhook verification, checkout helpers and a local API-reference CLI.
+> Independent typed Python 3.11+ SDK v0.4.0 for xRocket Current Pay API v1.0.0, with 42 REST operations in synchronous and asynchronous clients, optional preflight, checkout and webhook helpers, and an offline reference CLI. / Независимый типизированный Python SDK версии 0.4.0 для xRocket Current Pay API v1.0.0: 42 синхронные и асинхронные REST-операции, помощники проверок, checkout, вебхуков и локальная справка CLI.
 
-This is not an official xRocket library. The separate Exchange API and the retired Legacy transport are outside scope. Testnet is the default. Do not invent API capabilities or silently retry an ambiguous financial write. Persist business state in the integrating application.
+Published installation / Установка опубликованной версии: `pip install xrocket-pay-sdk==0.4.0` ([PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/)). Python import name / Имя импорта: `xrocket_pay`. Tagged source / Исходники релиза: [v0.4.0](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.0).
 
-Stable installation: `pip install xrocket-pay-sdk==0.4.0` ([PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/)).
+Current Pay only; not the retired Legacy transport or separate Exchange trading API. Testnet is the default. Body fields use official JSON names, query arguments use Python snake_case, and money uses exact decimal strings or Decimal. Credentials, order state, authorization, idempotent fulfillment and financial recovery belong to the integrating application. The SDK never starts background payments or automatically retries unsafe writes.
 
-## Reference
+Только Current Pay; не Legacy и не отдельный торговый Exchange API. Testnet по умолчанию. Поля тела запроса имеют официальные JSON-имена, аргументы query — Python snake_case, суммы — десятичные строки или Decimal. Секреты, состояние заказов, разрешения, однократная выдача услуги и восстановление операций остаются в приложении разработчика. SDK не запускает денежные действия в фоне и не повторяет опасные записи автоматически.
 
-- [README](README.md): installation, scope and quick start.
-- [Client config](docs/config.md): application-managed configuration without required environment variable names.
-- [CLI reference](docs/cli.md): local method/signature listing and machine-readable manifest.
-- [AI integration guide](docs/ai-integration.md): instructions for safely integrating the SDK using actual public symbols.
-- [Endpoint manifest](src/xrocket_pay/endpoint_manifest.json): machine-readable documented REST routes, request/response field references and authentication.
-- [Typed API methods](src/xrocket_pay/_api.py): authoritative synchronous and asynchronous Python signatures.
-- [DTOs](src/xrocket_pay/types.py): documented data shapes.
-- [Official xRocket Current Pay API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api): provider specification and source of truth.
+## Reference / Справка
 
-## Integration guides
+- [README](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/README.md): installation, scope and quick start / Установка, область, быстрый старт.
+- [Client config](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/config.md): application-managed configuration and secrets / Настройки и ключи под управлением приложения.
+- [CLI reference](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/cli.md): local method/signature listing and machine-readable manifest / Локальный список методов, сигнатуры, JSON-манифест.
+- [AI integration guide](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/ai-integration.md): discover actual public symbols and choose helpers responsibly / Точные публичные символы и применение помощников.
+- [Endpoint manifest v0.4.0](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.0/src/xrocket_pay/endpoint_manifest.json): packaged REST routes, authentication and schema references / Встроенные маршруты, авторизация и схемы.
+- [Typed API methods v0.4.0](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.0/src/xrocket_pay/_api.py): sync/async Python signatures / Сигнатуры Python обоих клиентов.
+- [DTOs v0.4.0](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/v0.4.0/src/xrocket_pay/types.py): request and response types / Типы запросов и ответов.
+- [Official Current Pay REST API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api): provider specification and current limits / Официальная спецификация и актуальные ограничения.
+- [Official webhook signature](https://docs.xrocket.exchange/api/pay/webhooks/signature): provider authentication specification / Официальная спецификация подписи вебхуков.
 
-- [Fixed-price checkout](docs/checkout.md): verify full payment, underpayment, and server-side records; separate internal balance and blockchain paths.
-- [Invoice payment options](docs/invoice_options.md): one invoice, official link or selected-network address.
-- [Exchange rates and fees](docs/pricing.md): Decimal, cache, adjustment and net-amount policies.
-- [Swap quote](docs/swaps.md): read-only estimate and route/balance checks, no rate guarantee.
-- [Mass payout planning](docs/payouts.md): exact nominal requirements and result correlation, no automatic payouts.
-- [Invoice payment summary](docs/invoice_summary.md): reported payment totals by asset, no entitlement decisions.
-- [Withdrawal preflight](docs/withdrawals.md): network, exact amount, fee and available balance before an explicit withdrawal.
-- [Merchant identifiers](docs/identifiers.md): stable client identifiers and resource lookup.
-- [Webhooks](docs/webhooks.md): authenticated events, durable deduplication and recovery.
-- [Pagination](docs/pagination.md): bounded cursor reads.
-- [Logging](docs/logging.md): opt-in safe technical diagnostics.
-- [Telegram formatting](docs/telegram.md): optional pure message and inline button formatting.
-- [Production checklist](docs/production.md): persistence, retries, status handling and release boundaries.
-- [Test report](docs/test_report.md): actual verified scenarios and explicit limitations.
-- [Security policy](SECURITY.md): privately report security issues; no credentials or real customer records.
-- [Release checklist](docs/release.md): package verification and publication boundaries.
+## Integration guides / Руководства
 
-## AI tooling
+- [Fixed-price checkout](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/checkout.md): fixed-price terms, verified payments and trusted server-side records; separate internal balance and blockchain validators / Фиксированная цена, проверка оплаты, серверные записи, отдельные проверки для баланса и блокчейна.
+- [Invoice payment options](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/invoice_options.md): one invoice, official Telegram link or selected-network address / Один счёт, Telegram-ссылка или адрес выбранной сети.
+- [Invoice payment address](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/payment_address.md): provider-created invoice-scoped payment address / Адрес оплаты конкретного счёта.
+- [Exchange rates and fees](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/pricing.md): Decimal, cache, adjustment and net-amount policies / Точные суммы, кеш, корректировка курса и чистая сумма.
+- [Swap quote](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/swaps.md): route, non-mutating estimate, balance and bounded client-ID lookup; estimate is not a reservation, failed is not terminal / Маршрут, оценка без обмена, баланс, сверка ID; курс не фиксирован, failed не конечный статус.
+- [Mass payout planning](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/payouts.md): exact nominal requirements and per-entry reconciliation / Точные суммы и сверка каждой записи массовой выплаты.
+- [Invoice payment summary](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/invoice_summary.md): observed payment totals by currency, no entitlement decision / Сведения о платежах по валютам, без выдачи услуги.
+- [Withdrawal preflight](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/withdrawals.md): network, amount, fee, precision and available balance / Сеть, сумма, комиссия, точность, доступный баланс.
+- [Merchant identifiers](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/identifiers.md): stable client identifiers and resource lookup / Устойчивые идентификаторы и сверка операций.
+- [Webhooks](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/webhooks.md): authenticated events, durable deduplication and recovery / Проверка событий, постоянное исключение дублей, восстановление.
+- [Pagination](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/pagination.md): bounded cursor reads / Ограниченный обход по курсору.
+- [Logging](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/logging.md): opt-in technical diagnostics / Необязательная техническая диагностика.
+- [Telegram formatting](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/telegram.md): optional pure HTML messages and inline buttons, no sends / Оформление HTML и кнопок без отправки.
+- [Production checklist](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/production.md): persistence, retries, status handling and application responsibilities / Хранение, повторы, статусы и ответственность приложения.
+- [Test report](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/test_report.md): verified scenarios and explicit limitations / Проверенные сценарии и ограничения.
+- [Security policy](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/SECURITY.md): private vulnerability reporting; do not share credentials or customer records / Приватные сообщения об уязвимостях, без ключей и личных данных.
+- [Release checklist](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/docs/release.md): package verification and publication / Проверка пакета и релиза.
+- [Changelog](https://raw.githubusercontent.com/nikita133724/xrocket-pay-sdk-python/main/CHANGELOG.md): version history / История изменений.
 
-Run `xrocket-pay --help`, `xrocket-pay list`, `xrocket-pay describe METHOD`, or `xrocket-pay manifest` to discover the installed version offline. The CLI does not execute payments, load credentials or call external APIs.
+## Offline reference commands / Команды локальной справки
+
+`xrocket-pay --help`, `xrocket-pay --version`, `xrocket-pay list`, `xrocket-pay helpers`, `xrocket-pay describe METHOD`, `xrocket-pay describe METHOD_OR_HELPER --json`, `xrocket-pay manifest`.
+
+The CLI describes installed methods without invoking them, loading credentials or contacting external APIs. Prefer targeted JSON descriptions for a specific operation. The manifest's `sdk_version` identifies the package, its `version` identifies Pay API, and `manifest_format_version` describes the CLI JSON format. These are references, not runtime capability checks or authorization to transact.
+
+CLI описывает установленные методы, не вызывая их и не загружая ключи или внешние API. Для одной операции удобнее точечное JSON-описание. Поле `sdk_version` — версия SDK, `version` — версия Pay API, `manifest_format_version` — версия формата JSON-справки. Это не проверка фактической доступности операции и не разрешение на перевод средств.

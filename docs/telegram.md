@@ -1,87 +1,115 @@
-# Payment cards for Telegram / Карточки платежей в Telegram
+# Telegram cards / Карточки Telegram
 
-`xrocket_pay.telegram` formats an xRocket DTO into JSON for Telegram Bot API `sendMessage`. It performs **no transfers, network requests or sends**. The caller chooses the chat and supplies the Telegram token, if it wishes to send. No Telegram framework is required. This is Telegram HTML text with an inline URL button, **not** a Telegram Payments invoice, a `pay: true` button, or Bot API's separate `rich_message` format.
+[Русский](#русский) · [English](#english) · [Examples / Примеры](#examples)
 
-Модуль возвращает готовое сообщение обычного бота: заголовок, сумму, статус и, **только когда есть действие**, одну кнопку. Язык по умолчанию русский (`language="en"` переключает на английский). По умолчанию карточка помечена «Тестовая сеть»; для основного бота **явно** передайте `environment="production"` и ответ производственного API. Настройка форматтера не меняет сеть вашего SDK-клиента. Подключать отдельного бота к SDK необязательно.
+## Русский
 
-## What to render / Что передавать
+Модуль `xrocket_pay.telegram` преобразует DTO xRocket в параметры Telegram Bot API `sendMessage`. Это необязательный форматтер, без HTTP-запросов, отправки в Telegram или операций с деньгами. Он не создаёт Telegram Payments invoice, кнопку `pay: true` или сообщение Bot API в отдельном формате `rich_message`: результат — обычный Telegram HTML-текст и при необходимости inline URL-кнопка. Вы сами выбираете чат, токен, транспорт и момент уведомления.
 
-| Function | Actual DTO, not request parameters / Что передавать | Inline action / Кнопка |
+Все форматтеры принимают DTO ответа (а не тело запроса). Язык по умолчанию русский (`language="en"` — английский). По умолчанию карточка помечена «Тестовая сеть»; для real API явно задайте `environment="production"` и передавайте данные своего производственного приложения. Эта настройка не переключает окружение REST-клиента. `merchant_name` — необязательное отображаемое название. Модуль не требует библиотеки Telegram и не хранит данные.
+
+Список функций, ожидаемых полей и кнопок находится в [общей таблице](#formatters--форматтеры). Статус чека зависит от `state` и `deleted`: чек с `deleted=true` не предлагает получение. Устаревший Current cheque не является Legacy API: ответ не содержит сумму, поэтому передавайте `amount=` только из собственной проверенной записи либо оставьте сумму неизвестной. Для мультичека исходные сумма и число получателей не означают остаток доступных активаций. При `swap.failed` карточка показывает ожидание ручной проверки, а не окончательную неудачу: позже возможны completed/cancelled. У мультичека и устаревшего чека `error` означает паузу выдачи; они могут вернуться в active.
+
+### Интеграция и собственные шаблоны
+
+- Вызывайте форматтер на проверенном DTO из REST или нужном вложенном объекте подписанного webhook, проверив тип, ID и актуальное состояние: `event["data"]["invoice"]` либо `event["data"]["payment"]`, для swap — `event["data"]["swap"]`, для чеков, трансфера и вывода — `event["data"]`.
+- Возвращаемый словарь имеет `text`, `parse_mode="HTML"` и опциональный `reply_markup`. Передайте его собственному Bot API-клиенту с выбранным и проверенным получателем. Не подключайте к SDK отдельного бота, если он не нужен вашему приложению.
+- Для редактирования старого сообщения без кнопки задайте явную пустую клавиатуру `{"inline_keyboard": []}`, иначе старая кнопка может сохраниться. Используйте `payment_message` для отдельного платежа; `minPayment` у открытого счёта — только минимум, не факт оплаты.
+- Настраивайте собственный текст и клавиатуру либо используйте DTO напрямую. При изменении HTML экранируйте данные. Не генерируйте сами ссылки на оплату/получение и не восстанавливайте кнопку, которую форматтер убрал.
+- Полностью поддерживайте свою политику уведомлений и дедупликацию. Два webhook одного счёта могут иметь разные delivery ID; не отправляйте две квитанции за одну оплату. Сверяйте подписанные события с актуальной записью REST и своим заказом, не заменяйте последнее подтверждённое состояние запоздалым событием. Отсутствие ответа при отправке Telegram не означает, что сообщение не получено; не запускайте повторно платёж для компенсации ошибки уведомления.
+
+### Защита данных
+
+Кнопка содержит только ссылку из официального DTO. Форматтер проверяет HTTPS, домен t.me, ожидаемого xRocket-бота (отдельно testnet/production) и допустимый Telegram start/startapp token. Он не переходит по URL и не вычисляет его из ID. Проверка формы ссылки не подтверждает право пользователя на её получение. Реальные ссылки оплаты и получения чеков могут быть чувствительными; отправляйте только нужному клиенту, не публикуйте в логах или документации. Сохраните авторизацию и получателя на стороне приложения.
+
+Описание и явно заданное имя приложения экранируются, управляющие символы фильтруются, длина ограничена. Форматтер не копирует отдельные поля плательщика, Telegram ID/username, адрес кошелька, txHash, callback, произвольные ID или подписи. Но строку описания задаёт разработчик: не помещайте туда персональные данные, токены и ссылки. Также защищайте журналы собственного HTTP-клиента Telegram, URL запроса которого содержит токен бота. См. [logging](logging.md).
+
+Только провайдер и доверенное состояние вашего заказа подтверждают финансовый результат; карточка лишь отображает переданный ей статус.
+
+## English
+
+The optional `xrocket_pay.telegram` module converts xRocket DTOs to parameters for Telegram Bot API `sendMessage`. It performs no HTTP requests, Telegram sends or payment operations. The result is ordinary Telegram HTML text and, where appropriate, an inline URL button, not a Telegram Payments invoice, a `pay: true` button or the separate Bot API `rich_message` format. Your application selects the chat, bot credentials, transport and notification timing.
+
+All formatters take response DTOs, not create request bodies. The default language is Russian; set `language="en"` for English. Cards are labeled testnet by default. For production explicitly select `environment="production"` and pass a result from your own production app. The formatter setting never changes the REST client's environment. `merchant_name` is an optional presentation label. The module requires no Telegram framework and stores no application data.
+
+The shared [function table](#formatters--форматтеры) lists expected fields and buttons. Cheque display depends on `state` and `deleted`; deleted cheques have no claim action. The deprecated Current cheque resource is not the Legacy API: its response omits the amount. Supply `amount=` from your own verified record or leave it unavailable. A multi-cheque's original amount and number of recipients are not its remaining allocations. Swap `failed` displays manual review rather than terminal failure; completed/cancelled may follow. Multi-cheque and deprecated cheque `error` describes paused claims that may resume.
+
+### Integration and custom templates
+
+- Format the authenticated REST DTO, or the correct inner object of a verified event after checking its type, ID and current state: `event["data"]["invoice"]` or `event["data"]["payment"]`, `event["data"]["swap"]` for swaps, and `event["data"]` for cheques, payouts and withdrawals.
+- The dictionary contains `text`, `parse_mode="HTML"` and optional `reply_markup`. Your own Bot API client can add the selected and verified recipient. There is no need to run an additional bot specifically for the SDK.
+- If editing an older message whose action button is no longer applicable, specify an empty keyboard `{"inline_keyboard": []}` explicitly. Use `payment_message` for an individual payment: an open-amount invoice's `minPayment` is a minimum, not the amount actually received.
+- Customize text and keyboard, or render your own messages directly from DTOs. Escape any added HTML data. Never invent links or re-enable actions the formatter suppressed.
+- Implement your own notification policy and durable deduplication. Two events for a single invoice settlement may have different delivery IDs; do not send two receipts for one payment. Reconcile against current REST evidence and your saved order, and avoid replacing newer state with stale events. A Telegram request timeout does not prove a message was not delivered; never repeat a payment to compensate for a notification failure.
+
+### Data protection
+
+Buttons contain only links from the official response field. The formatter validates HTTPS, t.me, the expected xRocket bot for the selected environment, and the form of its Telegram start/startapp token. It neither follows the link nor derives one from an identifier. Link format checks do not establish ownership. Treat live invoice and cheque redemption links as sensitive. Choose the recipient in your own authenticated application and keep links out of logs, public groups and documentation.
+
+Descriptions and explicit merchant names are escaped, control characters are filtered, and lengths are bounded. The formatter does not copy distinct payer fields, Telegram IDs/usernames, destination addresses, transaction hashes, callback data, arbitrary client IDs or signatures. The application still controls descriptions and names; do not place secrets, personal data or live links in them. Configure your own Telegram HTTP client's logging separately: its Bot API request URL contains the bot token. See [logging](logging.md).
+
+The card only represents the status of the supplied DTO. Provider evidence and your verified order binding establish the actual financial outcome.
+
+## Formatters / Форматтеры
+
+| Function / Функция | DTO and notable fields / Поля ответа | Inline action / Кнопка |
 |---|---|---|
-| `invoice_message` | `InvoiceDto`: `priceAmount` or `minPayment`, `priceCurrency`, `status` | Only `active` → `links.telegramBotLink`; «Оплатить» |
-| `payment_message` | One `InvoicePaymentDto`: `payAmount`, `payCurrency`, `status`; net `receiveAmount` / `receiveCurrency` only displayed when paid | None: actual single payment, not a request |
-| `cheque_message` | Deprecated **Current** `/api/v1/cheques`, `ChequeResponseDto`: `asset`, `state`, `deleted`. Amount omitted by API; optional `amount=` from verified local record | Active, not deleted → `links.telegramMiniAppLink` (future safe explicit bot link if Mini App field is absent); «Получить чек» |
-| `personal_cheque_message` | `PersonalChequeResponseDto`: `amount`, `asset`, `state`, `deleted` | Active, not deleted → `links.telegramBotLink`; «Получить чек» |
-| `multi_cheque_message` | `MultiChequeResponseDto`: `amount` (original total), `amountPerUser`, `users` (original capacity), `state`, `deleted` | Active, not deleted → `links.telegramMiniAppLink`; «Получить свою долю» |
-| `payout_message` | `AppPayoutResponseDto`: `amount`, `asset`, `status` | None: a direct transfer has nothing for the recipient to claim |
-| `withdrawal_message` | `WithdrawalResponseDto`: `amount`, `asset`, `network`, `status` | None: status only |
-| `withdrawal_link_message` | Response of `create_withdrawal_link`; `telegramMiniAppLink` is at the **top level** | «Проверить вывод» opens xRocket for the user's confirmation. Not evidence of funds moving |
-| `swap_message` | Executed/submitted order `SwapResponseDto`: `fromAmount`, `fromAsset`, `toAmount`, `toAsset`, `status` | None; do not pass an estimate as a completed order |
+| `invoice_message` | `InvoiceDto`: priceAmount or minPayment, priceCurrency, status | active + amount + official bot link / Оплатить |
+| `payment_message` | One `InvoicePaymentDto`: payAmount, payCurrency, status; receiveAmount and receiveCurrency for paid | None / Нет |
+| `cheque_message` | Deprecated Current `ChequeResponseDto`: asset, state, deleted, optional caller amount | active, not deleted + official Mini App link (or explicit valid bot link when Mini App field is absent) |
+| `personal_cheque_message` | `PersonalChequeResponseDto`: amount, asset, state, deleted | active, not deleted + valid amount and bot link / Получить чек |
+| `multi_cheque_message` | `MultiChequeResponseDto`: amount, amountPerUser, asset, users, state, deleted | active, not deleted + amounts and Mini App link / Получить долю |
+| `payout_message` | `AppPayoutResponseDto`: amount, asset, status | None; transfer requires no claim / Нет |
+| `withdrawal_message` | `WithdrawalResponseDto`: amount, asset, network, status | None / Нет |
+| `withdrawal_link_message` | Response of create_withdrawal_link, top-level telegramMiniAppLink | Review in xRocket; not proof of withdrawal / Проверить вывод |
+| `swap_message` | `SwapResponseDto`: fromAmount, fromAsset, toAmount, toAsset, status; not a quote | None / Нет |
 
-A swap with status `failed` displays manual review, not final failure.
-Only the documented `completed` and `cancelled` statuses close its provider
-lifecycle. A multi-cheque in `error` is paused and may become active again;
-it does not mean all recipients have been paid. These are display labels,
-not automatic notifications or order actions.
-При `failed` обмен ожидает ручной проверки, при `error` мультичек
-приостановлен. Форматтер сам ничего не отправляет и не закрывает.
+## Examples
 
-The deprecated Current cheque resource is not the Legacy API. Its response does not return the amount, so `cheque_message` displays the currency and an unavailable amount unless you pass the cheque's known original amount as an exact decimal string. Never supply an amount guessed from the link, its ID, or unrelated balance changes. Multi-cheque quantities belong only in `multi_cheque_message`.
+The following examples use synthetic DTOs, perform no requests and contain no working payment or claim links. In your application, obtain these fields from the authenticated API; never fabricate the link.
 
-## Example / Пример
-
-In your existing async bot, keep the same HTTP client for sends. The example fetches an **existing** invoice; it never creates another on retry.
+Следующие примеры используют условные данные и не отправляют запросы. Подставляйте DTO вашего приложения из API; не создавайте ссылки самостоятельно.
 
 ```python
-import httpx
-from xrocket_pay import AsyncXRocketPay
+from xrocket_pay.telegram import invoice_message, payment_message, swap_message
+
+# Synthetic invoice: shows the amount and testnet label, no real payment link.
+invoice = {"priceAmount": "0.1", "priceCurrency": "USDT", "status": "active"}
+card = invoice_message(invoice, language="ru", environment="testnet",
+                       merchant_name="Demo")
+assert "0,1 USDT" in card["text"]
+assert card["parse_mode"] == "HTML"
+assert "reply_markup" not in card  # No provider link supplied.
+
+receipt = payment_message({
+    "status": "paid", "payAmount": "0.1", "payCurrency": "USDT",
+    "receiveAmount": "0.097", "receiveCurrency": "USDT"
+}, language="en")
+assert "Net received" in receipt["text"]
+assert "reply_markup" not in receipt
+
+review = swap_message({"status": "failed", "fromAmount": "1", "fromAsset": "USDT",
+                       "toAmount": "0.5", "toAsset": "GRAM"}, language="en")
+assert "manual review" in review["text"]
+```
+
+If your authenticated active invoice includes a valid provider link, the same formatter returns an inline payment URL. These parameters may be inspected or customized locally before your own authorized send. Если API вернул подходящую ссылку, форматтер добавит кнопку; управление отправкой остаётся в приложении.
+
+```python
 from xrocket_pay.telegram import invoice_message
 
-async def show_invoice(pay: AsyncXRocketPay, tg: httpx.AsyncClient, *,
-                       token: str, owner_chat_id: int, invoice_id: str) -> None:
-    invoice = await pay.get_invoice(invoice_id=invoice_id)
-    card = invoice_message(invoice, language="ru", environment="testnet",
-                           merchant_name="Книжная полка")
-    response = await tg.post(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        json={"chat_id": owner_chat_id, **card},
-        follow_redirects=False, timeout=10,
-    )
-    if response.status_code != 200 or not response.json().get("ok"):
-        # Don't log response.url or the action link / Не пишите URL с токеном в лог.
-        raise RuntimeError(f"Telegram did not confirm delivery (HTTP {response.status_code})")
+def message_parameters(invoice, chat_id):
+    """Prepare a payload for an already selected recipient; does not send."""
+    card = invoice_message(invoice, language="en", environment="testnet")
+    # Keep any validated action URL; replace only the developer-defined text.
+    card["text"] = "<b>Your invoice</b>\nCheck the details in xRocket."
+    return {"chat_id": chat_id, **card}
+
+# To replace an existing message, the application may use the same text and:
+def keyboard_for_edit(card):
+    return card.get("reply_markup", {"inline_keyboard": []})
 ```
 
-For example, the normal mobile layout for a test invoice looks like this:
+## Official references / Первоисточники
 
-> **🧾 Счёт к оплате**  
-> Сумма: **0,1 USDT**  
-> Приложение: `Книжная полка`  
->  
-> 🧪 Тестовая сеть · без реальных средств  
-> **[Оплатить]**
-
-После подтверждения API карточка показывает «✅ Счёт оплачен» **без кнопки оплаты**. Если вместо второго сообщения вы редактируете первое через `editMessageText`, явно передайте пустую клавиатуру `{"inline_keyboard": []}`, когда в новой карточке нет `reply_markup`, чтобы старая кнопка точно исчезла. У открытого счёта `minPayment` — это минимум, а не фактическая оплата: для квитанции возьмите `data.payment` из подтверждённого события.
-
-## Custom messages / Свои шаблоны
-
-All formatters are optional. The SDK's payment operations return normal DTOs without sending or formatting anything. You can keep your own existing messages and keyboard layout, or start with a card and replace its text while keeping the validated action URL only in the inline button:
-
-```python
-card = invoice_message(invoice, language="en", environment="testnet")
-card["text"] = "<b>Your invoice</b>\nCheck the details in xRocket."
-# Keep the existing inline keyboard, or remove it if no action is appropriate.
-# Do not invent a URL or re-enable a button that the formatter omitted.
-```
-
-Русский или английский шаблон можно дополнять, использовать собственные стили текста и клавиатуру. Если меняете HTML, самостоятельно экранируйте данные; если меняете кнопки, не пересылайте ссылки на оплату неизвестным получателям и не возвращайте кнопку оплаты/получения на уже завершённой операции. Дополнительные поля Bot API передаются на стороне приложения. Встраивать SDK-форматтер в каждый вызов не нужно.
-
-## Trust boundaries / Границы доверия
-
-- Pass the DTO returned by the authenticated SDK, or the right inner object from a **verified** webhook. Example: `event["data"]["invoice"]` for `invoice_status_changed`, `event["data"]["payment"]` for `payment_status_changed`, `event["data"]` for cheques/payouts/withdrawals, `event["data"]["swap"]` for a swap. Verify the event type and identity before selecting the recipient. Choose **one** receipt notification for an invoice/payment pair if both events arrive. De-duplicate deliveries and do not infer payment success from a button tap. For an edit, ignore stale events; check current API state before replacing a newer receipt.
-- Критичные операции выполняет xRocket, а не кнопка. При неизвестном статусе карточка не притворяется квитанцией. Удалённый чек даже со `state: active` не предлагает получение. У мультичека не выдаём исходное число участников за число оставшихся мест. Для истечения счёта xRocket не присылает отдельный webhook: при повторном показе берите свежий статус.
-- URLs come **only** from the operation's official DTO field. The formatter only accepts an HTTPS deep link on `t.me` for `@xrocket_testnet_bot` (test) or `@xRocket` (production), with a single Telegram start/startapp token of the expected form. It discards unrelated, cross-environment and malformed links. It never follows redirects, guesses redemption tokens or constructs links from an ID. A hostname check does not verify who created an invoice or is entitled to redeem it. Treat live cheque links as sensitive; never publish them in docs, logs, public groups or unverified DMs.
-- Описание и явно переданное название экранируются, управляющие символы фильтруются, длина ограничена. В карточку не попадают email, Telegram ID/username, адрес кошелька, txHash, callback, произвольные клиентские ID или токен бота. Не помещайте секреты и личные данные в публичное описание или название приложения; выбирайте адресата на своей стороне.
-- A delivery timeout is ambiguous. A second send may notify twice; never trigger a new financial operation or automatic re-payment to compensate for a Telegram failure.
-
-Sources: [Telegram sendMessage](https://core.telegram.org/bots/api#sendmessage), [Telegram formatting options](https://core.telegram.org/bots/api#formatting-options), [URL buttons](https://core.telegram.org/bots/api#inlinekeyboardbutton), [xRocket invoice events](https://docs.xrocket.exchange/api/pay/webhooks/invoice), [Current cheque event](https://docs.xrocket.exchange/api/pay/webhooks/cheque), [cheque links and state semantics](https://docs.xrocket.exchange/api/pay/migration-cheques), [withdrawal links](https://docs.xrocket.exchange/api/pay/reference/http/withdrawal-links-controller-create-withdrawal-link).
+[Telegram sendMessage](https://core.telegram.org/bots/api#sendmessage) · [Formatting options](https://core.telegram.org/bots/api#formatting-options) · [Inline buttons](https://core.telegram.org/bots/api#inlinekeyboardbutton) · [Invoice events](https://docs.xrocket.exchange/api/pay/webhooks/invoice) · [Current cheque events](https://docs.xrocket.exchange/api/pay/webhooks/cheque) · [Multi-cheque events](https://docs.xrocket.exchange/api/pay/webhooks/multi-cheque) · [Swap events](https://docs.xrocket.exchange/api/pay/webhooks/swap) · [Migration and cheque links](https://docs.xrocket.exchange/api/pay/migration-cheques).
