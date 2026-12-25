@@ -22,12 +22,12 @@ The GitHub repository contains a manually dispatched `.github/workflows/publish.
 - Workflow filename: `publish.yml`
 - GitHub environment: `pypi`
 
-Confirm the project name remains available and configure the GitHub environment with the desired maintainer approval controls and main-branch restriction. Once ready, the owner explicitly runs the workflow from main with the exact version in pyproject.toml; CI tests, builds and checks the package before the publish job. This is separate from uploading the source repository. Use a separate TestPyPI project first if desired. Until the PyPI release exists, users install through GitHub:
+Confirm the project name remains available and configure the GitHub environment with the desired maintainer approval controls and main-branch restriction. Once ready, the owner explicitly runs the workflow from main with the exact version in pyproject.toml; CI tests, builds and checks the package before the publish job. This is separate from uploading the source repository. Use a separate TestPyPI project first if desired. Version 0.4.0 has now been published on PyPI. Users can install the released package directly or use a tagged GitHub source:
 
 ```bash
-pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git
-# after a successful PyPI release only / только после выхода на PyPI
-pip install xrocket-pay-sdk
+pip install xrocket-pay-sdk==0.4.0
+# Alternative: verified GitHub tag / Альтернативный способ
+pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.0
 ```
 
-The presence of the publishing workflow is not evidence that the SDK is currently available on PyPI. Never put API tokens in a workflow file. See [official publishing documentation](https://docs.pypi.org/trusted-publishers/using-a-publisher/).
+Verified release: https://pypi.org/project/xrocket-pay-sdk/0.4.0/ . The publishing workflow is manual: future versions require a version bump, a reviewed build and a successful release run. Never put API tokens in a workflow file. See [official publishing documentation](https://docs.pypi.org/trusted-publishers/using-a-publisher/).

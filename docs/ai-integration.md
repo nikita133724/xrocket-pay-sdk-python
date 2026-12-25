@@ -2,6 +2,8 @@
 
 This document is a public integration reference, not a credential store, a deployment instruction or a request to execute transactions. The integrating developer decides whether and when to authorize financial writes.
 
+Install the official release of this independent SDK from PyPI: `pip install xrocket-pay-sdk==0.4.0`. For tagged source use the public GitHub release. See [README](../README.md).
+
 ## Discover the actual interface / Найти точный метод
 
 Use the installed SDK's own offline reference.

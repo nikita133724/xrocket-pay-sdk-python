@@ -4,6 +4,8 @@
 
 This is not an official xRocket library. The separate Exchange API and the retired Legacy transport are outside scope. Testnet is the default. Do not invent API capabilities or silently retry an ambiguous financial write. Persist business state in the integrating application.
 
+Stable installation: `pip install xrocket-pay-sdk==0.4.0` ([PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/)).
+
 ## Reference
 
 - [README](README.md): installation, scope and quick start.
@@ -31,6 +33,7 @@ This is not an official xRocket library. The separate Exchange API and the retir
 - [Telegram formatting](docs/telegram.md): optional pure message and inline button formatting.
 - [Production checklist](docs/production.md): persistence, retries, status handling and release boundaries.
 - [Test report](docs/test_report.md): actual verified scenarios and explicit limitations.
+- [Security policy](SECURITY.md): privately report security issues; no credentials or real customer records.
 - [Release checklist](docs/release.md): package verification and publication boundaries.
 
 ## AI tooling

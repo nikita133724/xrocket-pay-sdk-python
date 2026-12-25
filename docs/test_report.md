@@ -65,4 +65,18 @@ Final CPython 3.11 offline suite: **1331 passed, 407 subtests passed**. Independ
 - Added read-only current API summaries and preflight for open/fixed invoice payments, mass payouts and swaps, with mock-only tests. A swap estimate is not a guaranteed rate; payout fee fields are not invented.
 - Real GRAM/TON payment and withdrawal in earlier controlled tests are still the only mainnet financial scenarios verified. No new financial operation was run during this release's tests.
 
+## Post-publication verification / Проверка опубликованной версии
+
+The v0.4.0 tagged repository and PyPI distribution were published on 2026-12-25. [GitHub release](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.0), [PyPI release](https://pypi.org/project/xrocket-pay-sdk/0.4.0/).
+
+- GitHub CI matrix passed for Python 3.11, 3.12, 3.13 and 3.14: [workflow result](https://github.com/nikita133724/xrocket-pay-sdk-python/actions/runs/51801036726). PyPI Trusted Publishing passed its separate build, test, archive check and Twine check: [workflow result](https://github.com/nikita133724/xrocket-pay-sdk-python/actions/runs/51801339671).
+- Installed from the public GitHub tag in a fresh Python environment and from PyPI using `pip install --no-cache-dir --index-url https://pypi.org/simple xrocket-pay-sdk==0.4.0`. Verified package version, CLI, all 42 operations and 78 helper descriptors; dependencies passed `pip check`.
+- Downloaded both published PyPI artifacts, verified their indexed SHA256 digests and compared all 89 reviewed source files exactly against the tagged repository. The wheel's SDK files exactly matched the reviewed source. The secret/private-path checker and exact pre-publication private-marker scan passed.
+- Ran all tests again against the extracted PyPI source archive: **1331 passed, 407 subtests passed**. A public installed-package smoke test returned healthy testnet status, nine crypto currencies and two requested public rate records. No authenticated write.
+- Runtime dependencies resolved in the clean Python 3.11 environment were checked with **pip-audit 2.10.1** on 2026-12-25: no known vulnerabilities reported. This does not guarantee future resolved dependency versions have no advisories.
+- Installed SDK code scanned by **Bandit 1.9.4**: 5,150 lines, no scanner errors, zero high or medium findings, four low findings. Manual review: B311 is non-cryptographic retry jitter; the three B110 findings intentionally protect financial result handling against failures in optional logging/deprecation diagnostics. No unresolved warning in these four paths. Static scanning and test coverage are not a guarantee of absolute security.
+- Private vulnerability reporting is enabled on the public repository. Report suspected security problems privately using [the security advisory form](https://github.com/nikita133724/xrocket-pay-sdk-python/security/advisories/new), not a public issue or shared credentials.
+
+The audit is evidence for version 0.4.0 and the stated test conditions only. It is not a certification of all applications built on the SDK or of future xRocket provider behavior.
+
 Official references: https://docs.xrocket.exchange/api/pay/reference/pay-rest-api ; https://pay.api.testnet.xrocket.exchange/api/docs-json ; https://docs.xrocket.exchange/api/pay/webhooks

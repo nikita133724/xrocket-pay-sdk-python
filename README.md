@@ -5,13 +5,23 @@ Python 3.11+, HTTPX. No official affiliation with xRocket. / Неофициал�
 
 Полный набор из 42 документированных REST-операций Pay Current, синхронные и асинхронные клиенты, безопасные проверки и опциональные помощники. SDK не хранит данные клиентов и не совершает фоновых действий с деньгами. / The SDK exposes all 42 documented Current Pay REST operations, matching synchronous and asynchronous clients, and opt-in validation helpers. It never maintains customer state or moves funds in the background.
 
-[Changelog / История изменений](CHANGELOG.md)
+[Changelog / История изменений](CHANGELOG.md) · [Security / Безопасность](SECURITY.md) · [PyPI](https://pypi.org/project/xrocket-pay-sdk/)
 
 ## Установка / Installation
 
+SDK опубликован на [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.0/). Обычная установка через pip — рекомендуемый способ. / The package is available on PyPI; use pip for the stable release.
+
 ```bash
-# из открытого GitHub / from the public GitHub repository
-python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git
+pip install xrocket-pay-sdk==0.4.0
+# latest published release / последняя опубликованная версия
+pip install --upgrade xrocket-pay-sdk
+```
+
+Альтернативно из GitHub или для разработки / Alternatively, install a tagged source or develop locally:
+
+```bash
+# проверенный тег / verified release tag
+python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.0
 
 # после клонирования исходников / from local source
 python -m pip install .
@@ -147,6 +157,8 @@ from xrocket_pay.telegram import invoice_message
 The developer may use the returned DTO to construct completely custom cards instead. / Разработчик вправе использовать собственный текст и кнопки. [Telegram examples / Примеры](docs/telegram.md).
 
 ## Безопасность / Safety
+
+The published wheel contains only SDK package files and metadata; synthetic tests and optional testnet tools are separate source-level materials, not installed functionality. / В установленной библиотеке нет тестовых стендов, аккаунтов или ключей; исходники содержат только отдельные обезличенные материалы для воспроизводимости. See [post-publication verification](docs/test_report.md) and [private vulnerability reporting](SECURITY.md).
 
 - Default to the sandbox. Never reuse the production token in testnet or the reverse.
 - Do not commit `.env*`, tokens, each user's financial data, or testnet replies containing secrets.
