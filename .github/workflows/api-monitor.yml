@@ -1,0 +1,36 @@
+name: xRocket API contract monitor
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xrocket-api-contract-monitor
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Test monitor offline
+        run: python -B -m unittest discover -s .github/scripts
+      - name: Compare both public OpenAPI documents
+        run: python -B .github/scripts/xrocket_api_watch.py check --report "$RUNNER_TEMP/xrocket-drift.json"
+      - name: Report new contract drift only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B .github/scripts/xrocket_api_watch.py notify --report "$RUNNER_TEMP/xrocket-drift.json"

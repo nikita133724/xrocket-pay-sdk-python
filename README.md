@@ -232,3 +232,7 @@ The source distribution's optional isolated testnet lab has separate requirement
 - [Webhook signature / Подпись](https://docs.xrocket.exchange/api/pay/webhooks/signature)
 - [Machine-readable SDK reference / Справка для ИИ](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/llms.txt)
 - [License / Лицензия MIT](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/LICENSE)
+
+## API contract monitoring / Мониторинг API
+
+The repository checks the public xRocket API daily; learn how to review changes in the [maintainer guide](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/.github/API_WATCH.md). / Репозиторий ежедневно сверяет открытый API xRocket; порядок проверки изменений описан в [руководстве сопровождающего](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/.github/API_WATCH.md).

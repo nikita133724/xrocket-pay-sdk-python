@@ -14,3 +14,4 @@ prune .test-venv
 prune testnet-results
 exclude .env*
 include .env.example
+exclude .github/workflows/api-monitor.yml
