@@ -61,7 +61,7 @@ from .invoice_summary import (
 
 _logging.getLogger(__name__).addHandler(_logging.NullHandler())
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"
 __all__ = [
     "XRocketPay", "AsyncXRocketPay", "XRocketError", "APIError",
     "AuthenticationError", "ProtocolError", "TransportError",

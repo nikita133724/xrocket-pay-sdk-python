@@ -51,7 +51,8 @@ class _Walk:
 
     def __init__(self, endpoint: CursorEndpoint, cursor: str | None, limit: int,
                  max_pages: int, max_items: int, filters: dict[str, Any]) -> None:
-        if type(endpoint) is not str or endpoint not in PAGINATED_ENDPOINTS:
+        endpoint_type: type = type(endpoint)
+        if endpoint_type is not str or endpoint not in PAGINATED_ENDPOINTS:
             raise ValueError("Not a documented GET cursor list endpoint")
         if cursor is not None and not _valid_cursor(cursor):
             raise ValueError("cursor must be a non-blank string or None")

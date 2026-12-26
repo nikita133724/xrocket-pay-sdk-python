@@ -1,6 +1,6 @@
 # Helper reference / Справочник вспомогательных методов
 
-**xrocket-pay-sdk 0.4.1 · 78 helpers.** These are conveniences in the Python SDK, not additional xRocket REST endpoints. Each entry gives the public import path, parameters, defaults, result type, and network effect. / Это инструменты Python SDK, не дополнительные методы REST API. У каждой записи есть путь импорта, точная сигнатура, тип результата и отметка о сетевом действии.
+**xrocket-pay-sdk 0.4.2 · 78 helpers.** These are conveniences in the Python SDK, not additional xRocket REST endpoints. Each entry gives the public import path, parameters, defaults, result type, and network effect. / Это инструменты Python SDK, не дополнительные методы REST API. У каждой записи есть путь импорта, точная сигнатура, тип результата и отметка о сетевом действии.
 
 [README / Главная](../README.md) · [REST reference / 42 REST-метода](api_reference.md) · [Official xRocket Pay API / Официальный API](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api) · [SDK integration / Интеграция](ai-integration.md) · [Offline CLI / Справка CLI](cli.md) · [Testnet](testnet.md) · [Production](production.md)
 

@@ -26,6 +26,14 @@ PRIVATE = "/api/v1/balances"
 PUBLIC = "/health"
 
 
+class TimeoutValidationTests(unittest.TestCase):
+    def test_oversized_integer_timeout(self):
+        for client in (SyncTransport, AsyncTransport):
+            with self.subTest(client=client), self.assertRaisesRegex(ValueError, "timeout"):
+                client(timeout=10**400)
+
+
+
 class SyncTests(unittest.TestCase):
     def test_public_and_private_auth_and_hosts(self):
         seen = []

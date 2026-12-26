@@ -1,5 +1,10 @@
 # Verification report / Отчёт о проверке (2026-12-25)
 
+## Patch 0.4.2 / Исправления 0.4.2 (2026-12-26)
+
+- The local offline suite passed **1708 tests and 409 subtests**. New regression cases cover oversized timeout and cache TTL values in sync and async code; the monetary operations remain explicit. / Локальный офлайн-прогон: **1708 тестов и 409 подтестов**. Новые проверки охватывают чрезмерные тайм-ауты и TTL кэша в sync/async; денежные операции остаются явными.
+- No live financial operations were performed for this release. Historical checks below apply only to their specified versions. / Новых живых денежных операций при выпуске не проводилось. Исторические результаты ниже относятся только к указанным версиям.
+
 ## Patch 0.4.1 / Исправления 0.4.1
 
 - Twenty independent review assignments covered public API contracts, error handling, retries, financial identity, checkout, pagination, webhooks, developer experience, and documentation. Confirmed issues were fixed; the complete offline regression passed **1703 tests and 407 subtests**. / Двадцать независимых проверок охватили контракты API, ошибки, повторы, сверку денежных операций, checkout, пагинацию, вебхуки, удобство разработчика и документацию. Подтверждённые дефекты исправлены; полный офлайн-прогон: **1703 тестов и 407 подтестов**.

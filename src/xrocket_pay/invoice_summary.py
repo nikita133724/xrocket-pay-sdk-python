@@ -211,7 +211,9 @@ def summarize_invoice_payments(invoice: Mapping[str, Any], payment_page: Mapping
     finality: Counter[str] = Counter()
     gross: dict[str, Fraction] = defaultdict(Fraction)
     net: dict[str, Fraction] = defaultdict(Fraction)
-    payment_ids, tx_ids, hashes = set(), set(), set()
+    payment_ids: set[str] = set()
+    tx_ids: set[str] = set()
+    hashes: set[tuple[str, str]] = set()
     currency_codes = {asset.casefold(): asset} if asset is not None else {}
     count = transaction_count = 0
     for row in rows:

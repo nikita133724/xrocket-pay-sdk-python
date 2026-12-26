@@ -73,7 +73,7 @@ def _number(value: _Number, name: str, *, allow_zero: bool = False) -> Decimal:
         raise ValueError(f"{name} must be finite and {'non-negative' if allow_zero else 'positive'}")
     # Limit work before expanding exponents / Ограничиваем расчёт до разворота экспоненты.
     _, digits, exp = result.as_tuple()
-    if len(digits) + abs(exp) > 256:
+    if not isinstance(exp, int) or len(digits) + abs(exp) > 256:
         raise ValueError(f"{name} has too many digits or too large an exponent")
     return result
 
@@ -201,8 +201,9 @@ def calculate_fee_quote(amount: FiatQuote | _Number, *, fee_percent: _Number,
     preserve_net: nominal amount becomes target receipt; payer bears fee.
     Actual rounding, additional fees and receipt depend on the payment processor.
     """
-    fiat_quote = amount if isinstance(amount, FiatQuote) else None
-    if fiat_quote is not None:
+    fiat_quote = None
+    if isinstance(amount, FiatQuote):
+        fiat_quote = amount
         if asset is not None and asset != fiat_quote.asset:
             raise ValueError("asset must match fiat quote")
         asset, amount = fiat_quote.asset, fiat_quote.crypto_amount
@@ -278,8 +279,12 @@ class _RateCache:
     Ограниченный кэш одного клиента; блокировка не удерживается при запросе.
     """
     def __init__(self, ttl_seconds: float, max_pairs: int, clock: Callable[[], float]) -> None:
-        if (isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, (int, float))
-                or not math.isfinite(ttl_seconds) or ttl_seconds < 0):
+        try:
+            valid = (isinstance(ttl_seconds, (int, float)) and not isinstance(ttl_seconds, bool)
+                     and ttl_seconds >= 0 and math.isfinite(ttl_seconds))
+        except OverflowError:
+            valid = False
+        if not valid:
             raise ValueError("ttl_seconds must be finite and non-negative")
         if type(max_pairs) is not int or not 1 <= max_pairs <= 65536:
             raise ValueError("max_pairs must be an integer from 1 to 65536")
@@ -301,7 +306,8 @@ class _RateCache:
                 self.entries.move_to_end(key)
                 return item[1], False
             self.entries.pop(key, None)  # No stale fallback after a failed refresh.
-            self.pending[key] = job = Future()
+            job: Future[_Sample] = Future()
+            self.pending[key] = job
             return job, True
 
     def success(self, key: _Pair, job: Future[_Sample], sample: _Sample) -> None:

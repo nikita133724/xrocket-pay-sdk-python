@@ -6,11 +6,11 @@
 
 **Full SDK reference / Полный справочник SDK:** [42 REST methods](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/api_reference.md) · [78 helper entries](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/docs/helper_reference.md)
 
-**Independent, typed Python 3.11+ SDK for xRocket Current Pay API v1.0.0.** Version 0.4.1 exposes all 42 documented REST operations through matching synchronous and asynchronous clients. The sole runtime dependency is HTTPX.
+**Independent, typed Python 3.11+ SDK for xRocket Current Pay API v1.0.0.** Version 0.4.2 exposes all 42 documented REST operations through matching synchronous and asynchronous clients. The sole runtime dependency is HTTPX.
 
-**Независимый типизированный Python SDK для актуального xRocket Current Pay API v1.0.0.** Версия 0.4.1 охватывает все 42 документированные REST-операции через синхронный и асинхронный клиенты. Для работы нужны Python 3.11+ и HTTPX.
+**Независимый типизированный Python SDK для актуального xRocket Current Pay API v1.0.0.** Версия 0.4.2 охватывает все 42 документированные REST-операции через синхронный и асинхронный клиенты. Для работы нужны Python 3.11+ и HTTPX.
 
-[PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) · [GitHub release v0.4.1](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1) · [Changelog / Изменения](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/CHANGELOG.md) · [Security / Безопасность](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/SECURITY.md)
+[PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.2/) · [GitHub release v0.4.2](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.2) · [Changelog / Изменения](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/CHANGELOG.md) · [Security / Безопасность](https://github.com/nikita133724/xrocket-pay-sdk-python/blob/main/SECURITY.md)
 
 Not affiliated with or endorsed by xRocket. Current Pay API only: the deprecated Legacy API and the separate Exchange trading API are outside scope. The SDK has no merchant database, background payment jobs or mandatory Telegram bot.
 
@@ -21,7 +21,7 @@ Not affiliated with or endorsed by xRocket. Current Pay API only: the deprecated
 Recommended installation of the published release / Рекомендуемая установка опубликованной версии:
 
 ```bash
-pip install xrocket-pay-sdk==0.4.1
+pip install xrocket-pay-sdk==0.4.2
 ```
 
 With a virtual environment activated, use `python -m pip` instead of `pip` if you need to select a specific Python interpreter. Verify the installed distribution without connecting to xRocket:
@@ -38,7 +38,7 @@ The PyPI distribution is called `xrocket-pay-sdk`, but the import name is `xrock
 Имя пакета на PyPI — `xrocket-pay-sdk`, а имя при импорте — `xrocket_pay`. При необходимости можно установить исходники того же тега из GitHub:
 
 ```bash
-python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.1
+python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.2
 ```
 
 ## Quick start / Быстрый старт

@@ -2,7 +2,7 @@
 
 [Русский](#русский) · [English](#english) · [Shared examples / Примеры](#examples)
 
-This guide covers the independent Python SDK for [Current xRocket Pay API](https://docs.xrocket.exchange/api/pay/webhooks), not the deprecated Legacy API. Install the published [xrocket-pay-sdk 0.4.1](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) on Python 3.11+.
+This guide covers the independent Python SDK for [Current xRocket Pay API](https://docs.xrocket.exchange/api/pay/webhooks), not the deprecated Legacy API. Install the published [xrocket-pay-sdk 0.4.2](https://pypi.org/project/xrocket-pay-sdk/0.4.2/) on Python 3.11+.
 
 ## Русский
 

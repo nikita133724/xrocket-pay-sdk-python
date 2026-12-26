@@ -2,32 +2,32 @@
 
 ## Published version / Опубликованная версия
 
-**SDK 0.4.1** is an independent MIT-licensed Python library for the xRocket **Current Pay API v1.0.0**, not an official product of xRocket. The version of the SDK is independent of the provider's API version.
+**SDK 0.4.2** is an independent MIT-licensed Python library for the xRocket **Current Pay API v1.0.0**, not an official product of xRocket. The version of the SDK is independent of the provider's API version.
 
-**SDK 0.4.1** — независимая библиотека Python под лицензией MIT для xRocket **Current Pay API v1.0.0**, а не официальный продукт xRocket. Версия SDK не совпадает с версией API поставщика и изменяется независимо.
+**SDK 0.4.2** — независимая библиотека Python под лицензией MIT для xRocket **Current Pay API v1.0.0**, а не официальный продукт xRocket. Версия SDK не совпадает с версией API поставщика и изменяется независимо.
 
-- [PyPI package / Пакет PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/)
-- [GitHub release and tag / Релиз и тег GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1)
-- [CI Python 3.11–3.14](https://github.com/nikita133724/xrocket-pay-sdk-python/actions/runs/51801036726)
-- [PyPI Trusted Publishing](https://github.com/nikita133724/xrocket-pay-sdk-python/actions/runs/51801339671)
+- [PyPI package / Пакет PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.2/)
+- [GitHub release and tag / Релиз и тег GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.2)
+- [CI Python 3.11–3.14](https://github.com/nikita133724/xrocket-pay-sdk-python/actions/workflows/ci.yml)
+- [PyPI Trusted Publishing](https://github.com/nikita133724/xrocket-pay-sdk-python/actions/workflows/publish.yml)
 
 Install the exact published version from the package index, check the installed package and open the offline command-line reference. The GitHub tag is an alternative source installation; it represents the same reviewed SDK release.
 
 Установите именно опубликованную версию из индекса пакетов, проверьте установку и откройте локальный справочник командной строки. Альтернатива — установка из тега GitHub, соответствующего тому же проверенному выпуску SDK.
 
 ```bash
-python -m pip install xrocket-pay-sdk==0.4.1
+python -m pip install xrocket-pay-sdk==0.4.2
 python -m pip check
 python -m xrocket_pay --help
 xrocket-pay --help
 
 # Alternative source installation / Альтернативная установка из исходников
-python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.1
+python -m pip install git+https://github.com/nikita133724/xrocket-pay-sdk-python.git@v0.4.2
 ```
 
-A fresh installation directly from PyPI, installation from the GitHub tag and testing of the extracted published source archive were verified. The published source suite passed **1331 tests and 407 subtests**. The GitHub CI matrix passed Python 3.11, 3.12, 3.13 and 3.14. See [the full verification report](test_report.md) for precise coverage, dependency-audit and static-scan results and limitations.
+The release candidate passed **1708 tests and 409 subtests** offline. See [the full verification report](test_report.md) and the linked CI and publishing runs for published artifact verification.
 
-Проверены установка в чистое окружение непосредственно из PyPI, установка из тега GitHub и прогон извлечённого опубликованного исходного архива. В опубликованных исходниках прошли **1331 тест и 407 подтестов**. Матрица GitHub CI прошла на Python 3.11, 3.12, 3.13 и 3.14. Точный объём проверок, результаты аудита зависимостей и статического анализа, а также их ограничения — в [полном отчёте](test_report.md).
+Кандидат в релиз прошёл **1708 тестов и 409 подтестов** офлайн. См. [полный отчёт](test_report.md), а также запуски CI и публикации для проверки опубликованных артефактов.
 
 The wheel provides the SDK, public types, API manifest and offline CLI. Test/release tools in the source repository are separate and optional; they do not participate in normal SDK operation. Testnet is the default environment; a production client must be selected explicitly. The SDK does not configure or operate any production merchant, and the CLI does not send requests or money.
 

@@ -25,6 +25,13 @@ def ok(request, rate="80", asset="USDT", fiat="RUB"):
     return httpx.Response(200, json=[{"currency": asset, "rate": rate}])
 
 
+@pytest.mark.parametrize("cls", [FiatPricer, AsyncFiatPricer])
+@pytest.mark.parametrize("key", ["ttl_seconds", "fee_ttl_seconds"])
+def test_unrepresentable_cache_duration(cls, key):
+    with pytest.raises(ValueError, match="ttl_seconds"):
+        cls(None, **{key: 10**400})
+
+
 def test_customer_margin_and_invoice_body():
     q = calc("100.50", "100")
     assert (q.market_rate, q.effective_rate, q.margin_percent, q.crypto_amount) == (

@@ -7,7 +7,7 @@ For ordinary integration, install the published package. No test app, test recip
 Для обычной интеграции установите опубликованный пакет. Тестовое приложение, получатель, Telegram-бот, общий файл окружения и средства тестирования для обычной работы SDK не обязательны. По умолчанию используется testnet; production выбирается явно.
 
 ```bash
-python -m pip install xrocket-pay-sdk==0.4.1
+python -m pip install xrocket-pay-sdk==0.4.2
 ```
 
 The `tools.testnet_*` commands below are optional developer fixtures in the source repository, not runtime SDK commands or background services. Use the reviewed public tag and development dependencies to run the fixtures. The automatic pytest suite is offline. A separate live testnet tool must be launched explicitly by the maintainer. See [SDK configuration](config.md) for ordinary application-owned secret management.
@@ -15,15 +15,15 @@ The `tools.testnet_*` commands below are optional developer fixtures in the sour
 Команды `tools.testnet_*` ниже — необязательные инструменты разработчика из исходного репозитория, а не команды SDK или фоновые службы. Для стенда используйте проверенный публичный тег и зависимости разработки. Обычный набор pytest работает офлайн; отдельный живой тестнет-инструмент запускается сопровождающим только явно. Для управления секретами обычного приложения смотрите [конфигурацию SDK](config.md).
 
 ```bash
-git clone --depth 1 --branch v0.4.1 https://github.com/nikita133724/xrocket-pay-sdk-python.git
+git clone --depth 1 --branch v0.4.2 https://github.com/nikita133724/xrocket-pay-sdk-python.git
 cd xrocket-pay-sdk-python
 python -m pip install .[dev]
 python -m pytest -q
 ```
 
 Published release links / Ссылки на опубликованный выпуск:
-[PyPI 0.4.1](https://pypi.org/project/xrocket-pay-sdk/0.4.1/),
-[GitHub v0.4.1](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1).
+[PyPI 0.4.2](https://pypi.org/project/xrocket-pay-sdk/0.4.2/),
+[GitHub v0.4.2](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.2).
 
 ## 1. Scope / Область проверки
 

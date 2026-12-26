@@ -4,6 +4,28 @@ This project tracks the documented xRocket Pay Current API. Version numbers desc
 
 Проект ориентирован на документированный xRocket Pay Current API. Номера версий относятся к SDK, а не к версии API поставщика. Пакет независимый, распространяется по лицензии MIT.
 
+## 0.4.2 — 2026-12-26
+
+[PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.2/) · [GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.2)
+
+```bash
+python -m pip install xrocket-pay-sdk==0.4.2
+```
+
+**English**
+
+- Normalize overflow from excessively large numeric timeouts and pricing-cache TTLs into validation errors in both clients.
+- Strengthen finite Decimal exponent validation and type narrowing across monetary helpers.
+- Improve typing and validation in checkout restoration, pagination, invoice summaries, payouts, withdrawals and diagnostic errors.
+- Add regression cases for extreme timeout and TTL values. Offline verification: 1708 tests and 409 subtests passed. The 42 REST operations and explicit financial-write retry policy remain unchanged.
+
+**Русский**
+
+- Слишком большие числовые тайм-ауты и сроки жизни кэша теперь приводят к обычным ошибкам валидации в обоих клиентах.
+- Усилена проверка показателя степени Decimal и уточнены типы денежных помощников.
+- Улучшены типизация и проверки восстановления checkout, пагинации, сводок счетов, выплат, выводов и диагностических ошибок.
+- Добавлены регрессионные проверки предельных тайм-аутов и TTL. Офлайн: 1708 тестов и 409 подтестов пройдены. Все 42 REST-операции и политика явных денежных запросов без автоматического повтора сохранены.
+
 ## 0.4.1 — 2026-12-25
 
 Published on [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/) and [GitHub](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1).

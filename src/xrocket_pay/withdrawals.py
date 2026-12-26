@@ -67,7 +67,7 @@ def _number(value: object, field: str, *, allow_zero: bool = False,
     if not d.is_finite() or d < 0 or (not allow_zero and not d):
         raise WithdrawalPreflightError(f"{field} must be finite and {'nonnegative' if allow_zero else 'positive'}")
     _, digits, exp = d.as_tuple()
-    if len(digits) + abs(exp) > _MAX_DIGITS:
+    if not isinstance(exp, int) or len(digits) + abs(exp) > _MAX_DIGITS:
         raise WithdrawalPreflightError(f"{field} has too many digits or too large an exponent")
     return d.copy_abs()  # Canonical positive zero / Без отрицательного нуля.
 
@@ -92,6 +92,8 @@ def _precision(value: object) -> int:
 
 def _places(value: Decimal) -> int:
     _, digits, exponent = value.as_tuple()
+    if not isinstance(exponent, int):
+        raise WithdrawalPreflightError("amount must be finite")
     i = len(digits) - 1
     while i >= 0 and digits[i] == 0:
         i -= 1

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import types as dto
 
@@ -76,6 +76,8 @@ def _decimal_text(value: Decimal) -> str:
     sign, digits, exponent = value.as_tuple()
     # Decimal('0E+N') formats as '0' (or '-0'), whereas a negative
     # exponent preserves its fractional zeros. / Учитываем нули и знак.
+    if not isinstance(exponent, int):
+        raise ValueError("Decimal values must be finite")
     if exponent >= 0:
         length = 1 if value.is_zero() else len(digits) + exponent
     else:
@@ -216,6 +218,10 @@ def _path_id(value: str) -> str:
 
 class SyncEndpoints:
     """Sync endpoint mixin / Синхронные методы."""
+
+    if TYPE_CHECKING:
+        def _request(self, method: str, path: str, *, params: Any = None,
+                           json: Any = None, auth: bool = True) -> Any: ...
 
     def health(self) -> dto.HealthResponse:
         """GET /health / Запрос Pay API."""
@@ -405,6 +411,10 @@ class SyncEndpoints:
 
 class AsyncEndpoints:
     """Async endpoint mixin / Асинхронные методы."""
+
+    if TYPE_CHECKING:
+        async def _request(self, method: str, path: str, *, params: Any = None,
+                           json: Any = None, auth: bool = True) -> Any: ...
 
     async def health(self) -> dto.HealthResponse:
         """GET /health / Запрос Pay API."""

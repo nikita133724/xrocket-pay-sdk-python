@@ -2,14 +2,14 @@
 
 [README / Главная](../README.md) · [Helper reference / Помощники](helper_reference.md) · [CLI / Локальная справка](cli.md) · [AI integration / Интеграция ИИ](ai-integration.md) · [Official xRocket Current Pay API / Официальный API xRocket](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
 
-**SDK 0.4.1 · Current Pay API v1.0.0 · Python 3.11+ · 42 operations · sync & async.** This reference describes the published SDK, not all possible provider-side capabilities. The provider determines current asset/network availability, quotas and app permissions.
+**SDK 0.4.2 · Current Pay API v1.0.0 · Python 3.11+ · 42 operations · sync & async.** This reference describes the published SDK, not all possible provider-side capabilities. The provider determines current asset/network availability, quotas and app permissions.
 
-**SDK 0.4.1 · Current Pay API v1.0.0 · Python 3.11+ · 42 операции · sync и async.** Справочник описывает опубликованную библиотеку, а не гарантирует доступность всех операций на стороне провайдера. Актуальные валюты, сети, лимиты и права определяются xRocket.
+**SDK 0.4.2 · Current Pay API v1.0.0 · Python 3.11+ · 42 операции · sync и async.** Справочник описывает опубликованную библиотеку, а не гарантирует доступность всех операций на стороне провайдера. Актуальные валюты, сети, лимиты и права определяются xRocket.
 
 ## Setup and safe examples / Настройка и безопасные примеры
 
 ```bash
-pip install xrocket-pay-sdk==0.4.1
+pip install xrocket-pay-sdk==0.4.2
 xrocket-pay --version
 xrocket-pay list
 xrocket-pay describe create_invoice --json
@@ -697,7 +697,7 @@ def example(pay):
 
 These endpoints require an application token for the selected environment. Use the same environment for lookup as for creation. Testnet may disable blockchain withdrawals even for funded apps; do not silently switch to production. All examples in these two sections **define functions only**. They assume an open SDK client named `pay`. / Требуется ключ приложения выбранной среды. Создание и поиск выполняются в одной среде. В testnet вывод в блокчейн может быть отключён даже при наличии баланса; не переключайтесь автоматически на production. Все примеры ниже только **определяют функции**; `pay` означает открытый клиент SDK.
 
-**Withdrawal record / Запись вывода** (`WithdrawalResponseDto`): `withdrawalId: str` identifies the provider record; keep it separately from your request's `clientWithdrawalId`. `network: str`, `address: str`, `asset: str`, `amount: str` give the transfer network, destination, asset and amount. / Сохраните ID операции из ответа отдельно от своего ID запроса; остальные поля указывают сеть, адрес назначения, актив и сумму. The current provider schema requires `status: str`; SDK 0.4.1's type and some fixtures allow it to be absent. `CREATED` is registered, not completed; `COMPLETED` is success at xRocket; `FAIL` is a reported failure. A missing or unfamiliar status is not a success or a reason to submit again. / Провайдер помечает статус обязательным, но тип SDK 0.4.1 допускает его отсутствие. `CREATED` означает регистрацию, `COMPLETED` — выполнение у xRocket, `FAIL` — сообщение о неудаче. Неизвестный либо отсутствующий статус требует сверки, не повторной отправки.
+**Withdrawal record / Запись вывода** (`WithdrawalResponseDto`): `withdrawalId: str` identifies the provider record; keep it separately from your request's `clientWithdrawalId`. `network: str`, `address: str`, `asset: str`, `amount: str` give the transfer network, destination, asset and amount. / Сохраните ID операции из ответа отдельно от своего ID запроса; остальные поля указывают сеть, адрес назначения, актив и сумму. The current provider schema requires `status: str`; SDK 0.4.2's type and some fixtures allow it to be absent. `CREATED` is registered, not completed; `COMPLETED` is success at xRocket; `FAIL` is a reported failure. A missing or unfamiliar status is not a success or a reason to submit again. / Провайдер помечает статус обязательным, но тип SDK 0.4.2 допускает его отсутствие. `CREATED` означает регистрацию, `COMPLETED` — выполнение у xRocket, `FAIL` — сообщение о неудаче. Неизвестный либо отсутствующий статус требует сверки, не повторной отправки.
 
 Optional / Необязательно: `comment: str` (withdrawal comment / комментарий); `txHash: str`, `txLink: str` (transaction hash and explorer URL, if available after sending / хеш и ссылка после отправки, если доступны); `callback: dict` may contain `callbackUrl: str` and `payload: dict` (webhook destination and custom metadata / адрес уведомлений и данные приложения). An explorer link alone does not confirm credit at the destination. / Ссылка на транзакцию не подтверждает зачисление у получателя.
 
@@ -787,7 +787,7 @@ await AsyncXRocketPay.create_withdrawal_link(body: WithdrawalLinkRequestDto) -> 
 
 Create a **user-confirmed withdrawal link**, not a direct app-balance withdrawal. / Создаёт **ссылку для подтверждения вывода пользователем**; не списывает деньги с баланса приложения как прямой вывод. Required / Обязательно: `network: str` (chain / сеть), `address: str` (destination, ≤100 / адрес), `asset: str` (currency / монета), `amount: Money` (amount / сумма). Optional / Необязательно: `comment: str` (≤50), `platform: str` (only an identifier specifically supplied by xRocket / только идентификатор, предоставленный xRocket). No documented client ID or callback for this operation. / Собственные ID и callback для этого запроса не описаны.
 
-Returns a mapping of optional URL strings: `telegramBotLink` (bot / бот), `telegramMiniAppLink` (Mini App), `webLink` (web / веб). The OpenAPI marks all three optional, but SDK 0.4.1's transport requires an environment-matched `telegramMiniAppLink` on success; a bot/web link alone yields `ProtocolError` (unknown write outcome). Do not synthesize a replacement URL. No withdrawal status or expiry field is promised here. A returned URL does not prove that the user followed it, confirmed or paid. / Схема допускает отсутствие ссылок, но SDK 0.4.1 принимает успешный ответ только с корректной `telegramMiniAppLink` для выбранной среды. Одна лишь bot/web-ссылка приводит к `ProtocolError`; не собирайте ссылку вручную. Генерация ссылки не подтверждает, что пользователь перешёл по ней или выполнил вывод.
+Returns a mapping of optional URL strings: `telegramBotLink` (bot / бот), `telegramMiniAppLink` (Mini App), `webLink` (web / веб). The OpenAPI marks all three optional, but SDK 0.4.2's transport requires an environment-matched `telegramMiniAppLink` on success; a bot/web link alone yields `ProtocolError` (unknown write outcome). Do not synthesize a replacement URL. No withdrawal status or expiry field is promised here. A returned URL does not prove that the user followed it, confirmed or paid. / Схема допускает отсутствие ссылок, но SDK 0.4.2 принимает успешный ответ только с корректной `telegramMiniAppLink` для выбранной среды. Одна лишь bot/web-ссылка приводит к `ProtocolError`; не собирайте ссылку вручную. Генерация ссылки не подтверждает, что пользователь перешёл по ней или выполнил вывод.
 
 ```python
 def build_confirmation_link(pay, approved_address):

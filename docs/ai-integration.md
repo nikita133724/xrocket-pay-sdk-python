@@ -1,19 +1,19 @@
 # Integrating the SDK with AI coding assistants / Интеграция SDK с ИИ
 
-This guide is public reference material for developers and coding assistants. It describes **xRocket Pay SDK 0.4.1**, an independent Python SDK for **xRocket Current Pay API v1.0.0**. It is not a request to create transactions, change application settings or disclose credentials.
+This guide is public reference material for developers and coding assistants. It describes **xRocket Pay SDK 0.4.2**, an independent Python SDK for **xRocket Current Pay API v1.0.0**. It is not a request to create transactions, change application settings or disclose credentials.
 
-Это открытая документация для разработчиков и ИИ-помощников. Она относится к **xRocket Pay SDK 0.4.1** — независимой Python-библиотеке для **xRocket Current Pay API v1.0.0**. Это не запрос на выполнение денежных операций, изменение параметров приложения или раскрытие ключей.
+Это открытая документация для разработчиков и ИИ-помощников. Она относится к **xRocket Pay SDK 0.4.2** — независимой Python-библиотеке для **xRocket Current Pay API v1.0.0**. Это не запрос на выполнение денежных операций, изменение параметров приложения или раскрытие ключей.
 
 [Complete REST API reference / Все 42 REST-метода](api_reference.md) · [Complete helper reference / 78 помощников](helper_reference.md) · [Official xRocket API / Официальное API xRocket](https://docs.xrocket.exchange/api/pay/reference/pay-rest-api)
 
 ## Discover the installed API / Найти точный метод установленного SDK
 
-Install the published SDK release from [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.1/). Use the [GitHub tag](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.1) if a version-pinned source reference is needed.
+Install the published SDK release from [PyPI](https://pypi.org/project/xrocket-pay-sdk/0.4.2/). Use the [GitHub tag](https://github.com/nikita133724/xrocket-pay-sdk-python/releases/tag/v0.4.2) if a version-pinned source reference is needed.
 
 Установите опубликованную версию SDK с PyPI. При необходимости посмотреть исходники именно этой версии используйте тег GitHub по ссылке выше.
 
 ```bash
-pip install xrocket-pay-sdk==0.4.1
+pip install xrocket-pay-sdk==0.4.2
 python -m xrocket_pay --version
 xrocket-pay list
 xrocket-pay helpers
@@ -31,9 +31,9 @@ For request bodies, refer to the public DTOs in `xrocket_pay.types`. Use officia
 
 ## Integration choices / Выбор подходящей реализации
 
-Choose only the functionality an application actually needs. All named methods/classes below exist in 0.4.1. The optional helper layer does not replace the ordinary REST clients.
+Choose only the functionality an application actually needs. All named methods/classes below exist in 0.4.2. The optional helper layer does not replace the ordinary REST clients.
 
-Выбирайте только необходимый приложению функционал. Все приведённые ниже методы и классы есть в 0.4.1. Необязательные помощники дополняют обычных REST-клиентов.
+Выбирайте только необходимый приложению функционал. Все приведённые ниже методы и классы есть в 0.4.2. Необязательные помощники дополняют обычных REST-клиентов.
 
 | Goal / Задача | Public API and boundaries / Публичное API и ограничения |
 |---|---|

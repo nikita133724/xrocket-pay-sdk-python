@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xrocket-pay-sdk"
-version = "0.4.1"
+version = "0.4.2"
 description = "Lightweight, typed Python clients for the current xRocket Pay REST API."
 readme = "README.md"
 requires-python = ">=3.11"

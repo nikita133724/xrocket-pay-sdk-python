@@ -67,13 +67,13 @@ def _redact(value: Any, token: str | None, budget: list[int], depth: int = 0) ->
         # Include enough lookahead to mask a token straddling the cut.
         # Запас на границу токена не позволяет оставить токен целиком.
         prefix = value[:limit + (len(token) if token else 0)]
-        result = prefix.replace(token, "[redacted]") if token else prefix
-        truncated = len(prefix) < len(value) or len(result) > limit
-        result = result[:limit]
-        budget[0] -= len(result)
-        return result + "[truncated]" if truncated else result
+        redacted = prefix.replace(token, "[redacted]") if token else prefix
+        truncated = len(prefix) < len(value) or len(redacted) > limit
+        redacted = redacted[:limit]
+        budget[0] -= len(redacted)
+        return redacted + "[truncated]" if truncated else redacted
     if isinstance(value, Mapping):
-        result = {}
+        result: dict[str, Any] = {}
         for index, (key, entry) in enumerate(value.items()):
             if index >= 256 or budget[0] < 32:
                 result["[truncated]"] = True
@@ -89,13 +89,13 @@ def _redact(value: Any, token: str | None, budget: list[int], depth: int = 0) ->
                 result[safe_key] = _redact(entry, token, budget, depth + 1)
         return result
     if isinstance(value, (list, tuple)):
-        result = []
+        entries: list[Any] = []
         for index, entry in enumerate(value):
             if index >= 256 or budget[0] < 16:
-                result.append("[truncated]")
+                entries.append("[truncated]")
                 break
-            result.append(_redact(entry, token, budget, depth + 1))
-        return result
+            entries.append(_redact(entry, token, budget, depth + 1))
+        return entries
     if isinstance(value, int) and not isinstance(value, bool):
         cost = max(1, value.bit_length() // 3 + 2)
         if cost > budget[0]:
@@ -113,6 +113,13 @@ class APIError(XRocketError):
     status is the actual HTTP status, not an untrusted body field.
     status — фактический HTTP-статус, а не значение из тела.
     """
+
+    type: object
+    title: object
+    detail: object
+    instance: object
+    kind: object
+    info: object
 
     def __init__(self, *, status_code: int,
                  problem: Mapping[str, Any] | None = None,

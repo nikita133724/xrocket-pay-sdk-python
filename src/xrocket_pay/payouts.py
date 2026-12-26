@@ -43,7 +43,7 @@ def _amount(value: object, *, balance: bool = False) -> Decimal:
     if not d.is_finite() or d < 0 or (not balance and not d):
         raise PayoutPlanningError("amount must be finite and positive; balance nonnegative")
     _, digits, exp = d.as_tuple()
-    if len(digits) + abs(exp) > _MAX_DIGITS:
+    if not isinstance(exp, int) or len(digits) + abs(exp) > _MAX_DIGITS:
         raise PayoutPlanningError("amount exceeds helper digit limit")
     return d.copy_abs()
 
@@ -115,7 +115,7 @@ class MassPayoutPlan:
             if type(self.available) is not Decimal or not self.available.is_finite() or self.available < 0:
                 raise PayoutPlanningError("invalid available balance")
             _, digits, exp = self.available.as_tuple()
-            if len(digits) + abs(exp) > _MAX_DIGITS:
+            if not isinstance(exp, int) or len(digits) + abs(exp) > _MAX_DIGITS:
                 raise PayoutPlanningError("available balance exceeds helper digit limit")
         # Bounds of every summand fit exactly even for 500 entries.
         # Не зависим от точности Decimal в приложении.

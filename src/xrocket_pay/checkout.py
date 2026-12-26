@@ -223,7 +223,7 @@ def _checkout_metadata(*, description: str | None,
         if value is not None:
             if not isinstance(value, Mapping) or not set(value).issubset(keys):
                 raise ValueError(f"{name} must use documented metadata fields")
-            result[name] = {key: _metadata_text(value[key], f"{name}.{key}", max_length)
+            result[name] = {key: _metadata_text(cast(Mapping[str, object], value)[key], f"{name}.{key}", max_length)
                             for key in keys if key in value}
     if data is not None:
         result["data"] = _snapshot_json_object(data, "data")
@@ -397,7 +397,7 @@ class Checkout:
                     "invoice_expires_at", "address_expires_at", "min_amount"}
         if set(row) != expected or type(row["version"]) is not int or row["version"] != _RECORD_VERSION:
             raise ValueError("unsupported checkout record schema or version")
-        raw = _map(row["terms"])
+        raw: Mapping[str, Any] = _map(row["terms"])
         if set(raw) != {f.name for f in fields(CheckoutTerms)}:
             raise ValueError("invalid checkout terms record schema")
         money = {key: _money(raw[key], allow_zero=key not in {"amount", "base_amount", "fiat_amount"})
@@ -411,11 +411,12 @@ class Checkout:
             if any(money[k] is not None for k in fee_keys):
                 raise ValueError("incomplete checkout fee disclosure")
         else:
-            if mode not in ("merchant_absorbs", "preserve_net") or any(money[k] is None for k in fee_keys):
+            if mode not in ("merchant_absorbs", "preserve_net"):
                 raise ValueError("invalid checkout fee disclosure")
             nominal, pct = money["base_amount"], money["fee_percent"]
             fee, receive = money["estimated_invoice_fee"], money["estimated_receive_amount"]
-            if not (pct < 100 and nominal <= base.amount
+            if not (pct is not None and nominal is not None and fee is not None
+                    and receive is not None and pct < 100 and nominal <= base.amount
                     and Fraction(fee) + Fraction(receive) == Fraction(base.amount)
                     and Fraction(fee) == Fraction(base.amount) * Fraction(pct) / 100):
                 raise ValueError("inconsistent checkout fee disclosure")
@@ -431,7 +432,9 @@ class Checkout:
         elif (not isinstance(fiat, str) or not re.fullmatch(r"[A-Z]{3}", fiat)
               or fiat == base.asset.upper() or money["fiat_amount"] is None):
             raise ValueError("invalid fiat disclosure")
-        restored = replace(base, **{k: money[k] for k in fee_keys},
+        restored = replace(base, base_amount=money["base_amount"], fee_percent=money["fee_percent"],
+                           estimated_invoice_fee=money["estimated_invoice_fee"],
+                           estimated_receive_amount=money["estimated_receive_amount"],
                            fee_mode=mode, fiat=fiat, fiat_amount=money["fiat_amount"])
         invoice_id = _identifier(row["invoice_id"], "invoice id")
         env = row["environment"]
@@ -552,7 +555,7 @@ def _error(terms: CheckoutTerms, stage: str, invoice_id: str | None, exc: BaseEx
         if isinstance(exc.type, str) and _PROBLEM_TYPE.fullmatch(exc.type):
             problem_type = exc.type
         retry = exc.retry_after
-        if type(retry) in (int, float) and 0 <= retry <= 2**53 and math.isfinite(retry):
+        if retry is not None and type(retry) in (int, float) and 0 <= retry <= 2**53 and math.isfinite(retry):
             retry_after = retry
     # No raw response/body, original exception, or free-form provider message.
     return CheckoutError(client_invoice_id=terms.client_invoice_id, invoice_id=invoice_id,
@@ -743,8 +746,9 @@ def _parse_payment_page(page: object) -> tuple[list[object], int | None, str | N
         # The invoice-payment pagination DTO has only next, unlike most lists.
         # Если сервер дополнительно вернул total, проверяем его, но не требуем.
         total = pagination.get("total")
-        if not isinstance(items, list) or ("total" in pagination and
-                                           (type(total) is not int or total < 0)):
+        if not isinstance(items, list) or (total is None and "total" in pagination):
+            raise ValueError()
+        if total is not None and (type(total) is not int or total < 0):
             raise ValueError()
         if (total is not None and total > _MAX_PAYMENT_ITEMS) or len(items) > _MAX_PAYMENT_ITEMS:
             raise _PageFailure("payment_list_limit")

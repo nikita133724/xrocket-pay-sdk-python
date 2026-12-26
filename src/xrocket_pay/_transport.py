@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
@@ -19,7 +19,7 @@ import math
 import random
 import re
 import time
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, TypedDict
 
 import httpx
 
@@ -161,7 +161,11 @@ def _validate_config(token: str | None, environment: Environment,
         raise ValueError("token must contain nonempty printable ASCII without whitespace")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
         raise ValueError("timeout must be a positive finite number")
-    if not math.isfinite(timeout) or timeout <= 0:
+    try:
+        valid_timeout = timeout > 0 and math.isfinite(timeout)
+    except OverflowError:
+        valid_timeout = False
+    if not valid_timeout:
         raise ValueError("timeout must be a positive finite number")
     if type(max_read_retries) is not int or not 0 <= max_read_retries <= 8:
         raise ValueError("max_read_retries must be an integer from 0 to 8")
@@ -246,8 +250,12 @@ def _operation_timeout_routes(settings: Mapping[str, float] | None) -> dict[tupl
             for key, value in (_validate_operation_timeouts(settings) or {}).items()}
 
 
+class _TimeoutOptions(TypedDict, total=False):
+    timeout: float
+
+
 def _request_timeout_options(overrides: Mapping[tuple[str, str], float],
-                             method: str, path: str) -> dict[str, float]:
+                             method: str, path: str) -> _TimeoutOptions:
     if not overrides:
         return {}
     route = (method, path)
@@ -290,7 +298,7 @@ def _amount(value: Decimal) -> str:
     # Avoid huge exponent expansion; this limit far exceeds typical asset precision.
     # Не разворачиваем экстремально большие экспоненты в гигантские строки.
     parts = value.as_tuple()
-    if len(parts.digits) + abs(parts.exponent) > 8192:
+    if not isinstance(parts.exponent, int) or len(parts.digits) + abs(parts.exponent) > 8192:
         raise ValueError("Decimal representation is too long")
     return format(value, "f")
 
@@ -320,6 +328,7 @@ def _normalize(value: Any) -> Any:
 def _query(params: Any) -> list[tuple[str, Any]] | None:
     if params is None:
         return None
+    pairs: Iterable[Any]
     if isinstance(params, httpx.QueryParams):
         pairs = params.multi_items()
     elif isinstance(params, Mapping):
@@ -663,7 +672,9 @@ def _valid_rate(value: object) -> bool:
     if not isinstance(value, str) or len(value) > 8192 or not _RATE_NUMBER.fullmatch(value):
         return False
     rate = Decimal(value)
-    return rate > 0 and len(rate.as_tuple().digits) + abs(rate.as_tuple().exponent) <= 8192
+    parts = rate.as_tuple()
+    return (isinstance(parts.exponent, int) and rate > 0
+            and len(parts.digits) + abs(parts.exponent) <= 8192)
 
 
 def _valid_swap_amounts(data: Mapping, request_body: Any) -> bool:
